@@ -33,6 +33,8 @@ interface Element {
 const props = defineProps<{
   elements: Element[]
   readonly?: boolean
+  /** 场景背景色，支持 #hex 或 CSS 颜色 */
+  backgroundColor?: string
 }>()
 
 const emits = defineEmits<{
@@ -55,13 +57,59 @@ let font: any = null
 let elementMeshes = new Map<string, THREE.Mesh>()
 let numberMeshes = new Map<string, THREE.Mesh>()
 
+// 根据画布配置生成场景背景
+const createSceneBackground = () => {
+  const color = props.backgroundColor || '#f0f0f0'
+  try {
+    return new THREE.Color(color)
+  } catch {
+    return new THREE.Color('#f0f0f0')
+  }
+}
+
+/** 导出当前场景缩略图（base64 JPEG），用于案例列表展示 */
+const captureThumbnail = (maxWidth = 480, quality = 0.72): string => {
+  if (!renderer || !scene || !camera) return ''
+  // 立即渲染一帧，确保导出的就是当前画面
+  renderer.render(scene, camera)
+  const source = renderer.domElement
+  const width = source.width || 1
+  const height = source.height || 1
+  const scale = Math.min(1, maxWidth / width)
+  if (scale >= 1) {
+    return source.toDataURL('image/jpeg', quality)
+  }
+  const output = document.createElement('canvas')
+  output.width = Math.round(width * scale)
+  output.height = Math.round(height * scale)
+  const ctx = output.getContext('2d')
+  if (!ctx) return source.toDataURL('image/jpeg', quality)
+  ctx.drawImage(source, 0, 0, output.width, output.height)
+  return output.toDataURL('image/jpeg', quality)
+}
+
+/** 重置相机视角（替代整页刷新） */
+const resetView = () => {
+  if (!camera || !controls) return
+  camera.position.set(0, 0, 50)
+  controls.target.set(0, 0, 0)
+  controls.update()
+}
+
+defineExpose({ captureThumbnail, resetView })
+
+// 监听背景色变化
+watch(() => props.backgroundColor, () => {
+  if (scene) scene.background = createSceneBackground()
+})
+
 // 初始化 Three.js
 const initThreeJS = async () => {
   if (!workspaceContainer.value || !canvas.value) return
   
   // 创建场景
   scene = new THREE.Scene()
-  scene.background = new THREE.Color(0xf0f0f0)
+  scene.background = createSceneBackground()
   
   // 创建相机
   camera = new THREE.PerspectiveCamera(
@@ -72,10 +120,11 @@ const initThreeJS = async () => {
   )
   camera.position.z = 50
   
-  // 创建渲染器
+  // 创建渲染器（preserveDrawingBuffer 用于导出缩略图）
   renderer = new THREE.WebGLRenderer({
     canvas: canvas.value,
-    antialias: true
+    antialias: true,
+    preserveDrawingBuffer: true
   })
   renderer.setSize(
     workspaceContainer.value.clientWidth, 

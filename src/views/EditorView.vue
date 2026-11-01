@@ -20,12 +20,24 @@
           class="bg-gray-700 text-white px-3 py-1 rounded border border-gray-600 focus:border-indigo-500 focus:outline-none"
           placeholder="输入模型名称"
         >
+        <HistoryControls
+          :can-undo="canUndo"
+          :can-redo="canRedo"
+          @undo="undo"
+          @redo="redo"
+        />
+        <button
+          @click="showCanvasSettings = true"
+          class="px-3 py-2 bg-gray-700 hover:bg-gray-600 rounded-lg transition-colors duration-200 text-sm"
+        >
+          画布设置
+        </button>
         <button 
           @click="saveModel" 
-          :disabled="elements.length === 0"
+          :disabled="elements.length === 0 || saving"
           class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:bg-gray-600 disabled:cursor-not-allowed rounded-lg transition-colors duration-200"
         >
-          保存模型
+          {{ saving ? '保存中...' : '保存模型' }}
         </button>
         <router-link 
           to="/cases" 
@@ -43,8 +55,10 @@
       
       <!-- 中央工作区 -->
       <ThreeDWorkspace 
+        ref="workspaceRef"
         class="flex-1" 
         :elements="elements"
+        :background-color="canvas.backgroundColor"
         @element-selected="selectElement"
         @element-created="addElement"
         @update-element="updateElement"
@@ -59,6 +73,15 @@
         class="w-80 border-l border-gray-200"
       />
     </div>
+
+    <!-- 画布设置 -->
+    <CanvasSettings
+      v-if="showCanvasSettings"
+      :config="canvas"
+      default-background-color="#111827"
+      @close="showCanvasSettings = false"
+      @save="onCanvasSaved"
+    />
   </div>
 </template>
 
@@ -68,7 +91,10 @@ import { useRouter } from 'vue-router'
 import ElementToolbar from '../components/ElementToolbar.vue'
 import ThreeDWorkspace from '../components/ThreeDWorkspace.vue'
 import ElementProperties from '../components/ElementProperties.vue'
-import { useCasesStore } from '../stores/cases'
+import CanvasSettings from '../components/CanvasSettings.vue'
+import HistoryControls from '../components/HistoryControls.vue'
+import { useCasesStore, createDefaultCanvas, type CanvasConfig } from '../stores/cases'
+import { useHistory, useHistoryShortcuts } from '../composables/useHistory'
 
 // 定义元素接口
 interface Element {
@@ -89,7 +115,21 @@ const elements = ref<Element[]>([])
 const selectedElement = ref<Element | null>(null)
 const modelName = ref('未命名模型')
 
+// 画布配置与工作区引用
+const canvas = ref<CanvasConfig>({ ...createDefaultCanvas(), backgroundColor: '#111827' })
+const showCanvasSettings = ref(false)
+const workspaceRef = ref<InstanceType<typeof ThreeDWorkspace> | null>(null)
+
+function onCanvasSaved(config: CanvasConfig) {
+  canvas.value = { ...config }
+}
+
+// 编辑历史（撤销 / 重做）
+const { commit, undo, redo, canUndo, canRedo } = useHistory(elements)
+useHistoryShortcuts(undo, redo)
+
 const addElement = (element: Element) => {
+  commit()
   elements.value.push(element)
 }
 
@@ -100,11 +140,13 @@ const selectElement = (elementId: string) => {
 const updateElement = (updatedElement: Element) => {
   const index = elements.value.findIndex(el => el.id === updatedElement.id)
   if (index !== -1) {
+    commit()
     elements.value[index] = updatedElement
   }
 }
 
 const deleteElement = (elementId: string) => {
+  commit()
   elements.value = elements.value.filter(el => el.id !== elementId)
   if (selectedElement.value?.id === elementId) {
     selectedElement.value = null
@@ -120,10 +162,16 @@ const saveModel = async () => {
   }
   saving.value = true
   try {
+    // 保存前自动生成场景缩略图，上传失败时自动降级
+    const snapshot = workspaceRef.value?.captureThumbnail?.() || ''
+    const thumbnail = snapshot ? await casesStore.uploadThumbnail(snapshot) : ''
+
     const newCase = await casesStore.createCase({
       name: modelName.value || undefined,
       type: '3d',
       elements: [...elements.value],
+      canvas: { ...canvas.value },
+      thumbnail,
     })
     router.push(`/case/${newCase?._id}/edit`)
   } catch (err: any) {

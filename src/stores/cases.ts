@@ -1,5 +1,28 @@
 import { defineStore } from 'pinia'
-import { apiGet, apiPost } from '../utils/request'
+import { apiGet, apiPost, apiRequestRaw, apiUpload } from '../utils/request'
+import { dataUrlToFile, estimateBase64Bytes, MAX_INLINE_THUMBNAIL_SIZE } from '../utils/thumbnail'
+
+/** 画布配置：大屏尺寸、背景与适配模式 */
+export interface CanvasConfig {
+  width: number
+  height: number
+  backgroundColor: string
+  backgroundImage: string
+  fitMode: 'contain' | 'fill' | 'none'
+  gridSize: number
+}
+
+/** 默认画布配置（1920×1080 大屏） */
+export function createDefaultCanvas(): CanvasConfig {
+  return {
+    width: 1920,
+    height: 1080,
+    backgroundColor: '#0f172a',
+    backgroundImage: '',
+    fitMode: 'contain',
+    gridSize: 20
+  }
+}
 
 // ===== 接口类型定义（与 screenCase-api.md 文档一致） =====
 
@@ -40,6 +63,8 @@ export interface ScreenChart {
   position: Position2D
   data: any
   dataSource?: ChartDataSource
+  /** 自动刷新间隔（秒），0 表示不自动刷新 */
+  refreshInterval?: number
 }
 
 export interface CaseMeta {
@@ -55,6 +80,7 @@ export interface ScreenCase {
   type: '3d' | '2d'
   elements?: ScreenElement[]
   charts?: ScreenChart[]
+  canvas?: CanvasConfig
   thumbnail?: string
   ownerId?: string
   ownerName?: string
@@ -70,6 +96,7 @@ export interface CreateCaseParams {
   type: '3d' | '2d'
   elements?: ScreenElement[]
   charts?: ScreenChart[]
+  canvas?: CanvasConfig
   thumbnail?: string
 }
 
@@ -80,7 +107,19 @@ export interface UpdateCaseParams {
   description?: string
   elements?: ScreenElement[]
   charts?: ScreenChart[]
+  canvas?: CanvasConfig
   thumbnail?: string
+}
+
+/** 资产上传类型 */
+export type CaseAssetType = 'thumbnail' | 'model' | 'background'
+
+export interface CaseAsset {
+  url: string
+  key: string
+  type: CaseAssetType
+  size: number
+  name: string
 }
 
 // ===== Store =====
@@ -113,9 +152,12 @@ export const useCasesStore = defineStore('cases', {
         params.set('page', String(page))
         if (type) params.set('type', type)
 
-        const list = await apiGet<ScreenCase[]>(`/screenCase/list?${params.toString()}`)
-        this.cases = Array.isArray(list) ? list : []
-        this.total = this.cases.length
+        // 后端返回 { data: [...], total, page, pageSize }，兼容旧的纯数组格式
+        const res = await apiRequestRaw<any>(`/screenCase/list?${params.toString()}`)
+        const list = Array.isArray(res) ? res : (Array.isArray(res?.data) ? res.data : [])
+        this.cases = list
+        this.total = Number(res?.total ?? list.length) || list.length
+        this.pageSize = Number(res?.pageSize ?? this.pageSize) || this.pageSize
       } catch (err: any) {
         console.error('[cases] 获取列表失败:', err.message)
         this.cases = []
@@ -155,6 +197,7 @@ export const useCasesStore = defineStore('cases', {
           type: params.type,
           elements: params.elements || [],
           charts: params.charts || [],
+          canvas: params.canvas,
           thumbnail: params.thumbnail,
           meta: {
             createdAt: Date.now(),
@@ -221,6 +264,31 @@ export const useCasesStore = defineStore('cases', {
     /** 刷新当前列表 */
     async refresh() {
       await this.fetchCases(this.currentPage, this.currentType)
+    },
+
+    // ========== 6. 上传大屏资产（缩略图 / 3D 模型 / 背景图） ==========
+    async uploadAsset(file: File | Blob, type: CaseAssetType = 'thumbnail', fileName?: string): Promise<CaseAsset> {
+      const formData = new FormData()
+      formData.append('file', file, fileName || (file as File).name || `asset-${Date.now()}`)
+      formData.append('type', type)
+      return await apiUpload<CaseAsset>('/screenCase/uploadAsset', formData)
+    },
+
+    /**
+     * 上传案例缩略图：成功返回图片 URL；
+     * 上传失败且 base64 体积可控时回退为 dataURL，避免缩略图整体丢失。
+     */
+    async uploadThumbnail(dataUrl: string, fileName = `thumbnail-${Date.now()}.jpg`): Promise<string> {
+      if (!dataUrl) return ''
+      const file = dataUrlToFile(dataUrl, fileName)
+      if (!file) return ''
+      try {
+        const asset = await this.uploadAsset(file, 'thumbnail', fileName)
+        return asset?.url || ''
+      } catch (err: any) {
+        console.warn('[cases] 缩略图上传失败，回退为本地数据:', err?.message)
+        return estimateBase64Bytes(dataUrl) <= MAX_INLINE_THUMBNAIL_SIZE ? dataUrl : ''
+      }
     }
   }
 })

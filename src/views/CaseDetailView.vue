@@ -30,6 +30,12 @@
             class="bg-gray-700 text-white px-3 py-1 rounded border border-gray-600 focus:border-indigo-500 focus:outline-none"
             placeholder="输入名称"
           >
+          <button
+            @click="showCanvasSettings = true"
+            class="px-3 py-2 bg-gray-700 hover:bg-gray-600 rounded-lg transition-colors duration-200 text-sm"
+          >
+            画布设置
+          </button>
           <button 
             @click="saveCase" 
             :disabled="saving"
@@ -68,16 +74,22 @@
       <!-- 中央工作区 -->
       <ThreeDWorkspace 
         v-if="!caseData || caseData.type !== '2d'"
+        ref="workspaceRef"
         class="flex-1" 
         :elements="elements"
         :readonly="mode === 'view'"
+        :background-color="canvas.backgroundColor"
         @element-selected="selectElement"
         @element-created="addElement"
         @update-element="updateElement"
       />
       
       <!-- 2D 图表全屏预览 -->
-      <div v-else class="flex-1 relative overflow-hidden bg-gray-900">
+      <div v-else class="flex-1 relative overflow-hidden bg-gray-900 flex items-center justify-center">
+        <!-- 大屏画布舞台：按案例画布配置渲染 -->
+        <div class="relative" :style="canvasStageStyle">
+          <div v-if="canvas.backgroundImage" class="absolute inset-0 pointer-events-none z-0 bg-center bg-no-repeat bg-cover"
+            :style="{ backgroundImage: `url(${canvas.backgroundImage})` }"></div>
         <div
           v-for="chart in charts"
           :key="chart.id"
@@ -104,6 +116,7 @@
             <div class="text-6xl mb-4">📊</div>
             <p class="text-xl">暂无图表数据</p>
           </div>
+        </div>
         </div>
       </div>
       
@@ -149,6 +162,15 @@
         </div>
       </div>
     </div>
+
+    <!-- 画布设置 -->
+    <CanvasSettings
+      v-if="showCanvasSettings"
+      :config="canvas"
+      :default-background-color="caseData?.type === '2d' ? '#0f172a' : '#111827'"
+      @close="showCanvasSettings = false"
+      @save="onCanvasSaved"
+    />
   </div>
 </template>
 
@@ -158,7 +180,8 @@ import { useRoute, useRouter } from 'vue-router'
 import ElementToolbar from '../components/ElementToolbar.vue'
 import ThreeDWorkspace from '../components/ThreeDWorkspace.vue'
 import ElementProperties from '../components/ElementProperties.vue'
-import { useCasesStore } from '../stores/cases'
+import CanvasSettings from '../components/CanvasSettings.vue'
+import { useCasesStore, createDefaultCanvas, type CanvasConfig } from '../stores/cases'
 import { use } from 'echarts/core'
 import { registerMap } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
@@ -209,6 +232,28 @@ const shareUrlInput = ref<HTMLInputElement | null>(null)
 const saving = ref(false)
 const loading = ref(true)
 const mapLoaded = ref(false)
+
+// 画布配置
+const canvas = ref<CanvasConfig>(createDefaultCanvas())
+const showCanvasSettings = ref(false)
+const workspaceRef = ref<InstanceType<typeof ThreeDWorkspace> | null>(null)
+
+function onCanvasSaved(config: CanvasConfig) {
+  canvas.value = { ...config }
+}
+
+// 画布舞台样式：按适配模式渲染大屏尺寸
+const canvasStageStyle = computed(() => {
+  const { width, height, fitMode, backgroundColor } = canvas.value
+  const base: Record<string, string> = { backgroundColor, overflow: 'hidden' }
+  if (fitMode === 'none') {
+    return { ...base, width: `${width}px`, height: `${height}px`, flex: 'none' }
+  }
+  if (fitMode === 'fill') {
+    return { ...base, width: '100%', height: '100%' }
+  }
+  return { ...base, aspectRatio: `${width} / ${height}`, width: '100%', maxWidth: '100%', maxHeight: '100%' }
+})
 
 const isFullscreenView = computed(() => props.mode === 'view')
 
@@ -293,6 +338,9 @@ const loadCaseData = async () => {
   if (loadedCase) {
     caseData.value = loadedCase
     caseName.value = loadedCase.name
+    if (loadedCase.canvas) {
+      canvas.value = { ...createDefaultCanvas(), ...loadedCase.canvas }
+    }
     // 2D 案例在编辑模式下跳转到 2D 大屏编辑器
     if (loadedCase.type === '2d' && props.mode === 'edit') {
       router.push(`/2d-screen?caseId=${loadedCase._id}`)
@@ -317,13 +365,22 @@ const saveCase = async () => {
 
   saving.value = true
   try {
+    // 3D 场景保存前自动生成缩略图
+    let thumbnail: string | undefined
+    if (caseData.value.type !== '2d') {
+      const snapshot = (workspaceRef.value as any)?.captureThumbnail?.() || ''
+      thumbnail = snapshot ? await casesStore.uploadThumbnail(snapshot) : undefined
+    }
+
     await casesStore.updateCase({
       id: caseData.value._id,
       name: caseName.value,
       elements: [...elements.value],
+      canvas: { ...canvas.value },
+      thumbnail,
     })
     // 更新本地引用
-    caseData.value = { ...caseData.value, name: caseName.value }
+    caseData.value = { ...caseData.value, name: caseName.value, canvas: { ...canvas.value } }
   } catch (err: any) {
     alert(err.message || '保存失败')
   } finally {

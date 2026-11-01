@@ -75,6 +75,20 @@
           <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
           刷新数据
         </button>
+        <!-- 撤销 / 重做 -->
+        <HistoryControls
+          v-if="isEditMode"
+          :can-undo="canUndo"
+          :can-redo="canRedo"
+          @undo="undo"
+          @redo="redo"
+        />
+
+        <button
+          v-if="isEditMode"
+          @click="showCanvasSettings = true"
+          class="px-4 py-2 bg-gray-700 hover:bg-gray-600 text-white rounded-lg transition-colors"
+        >画布设置</button>
         <button
           @click="toggleFullscreen"
           class="px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white rounded-lg transition-colors"
@@ -83,10 +97,15 @@
     </div>
 
     <!-- 图表容器 -->
-    <div class="flex-1 relative overflow-hidden bg-gray-900" ref="containerRef">
+    <div class="flex-1 relative overflow-hidden bg-gray-900 flex items-center justify-center" ref="containerRef">
+      <!-- 大屏画布舞台：按画布配置渲染尺寸、背景与适配方式 -->
+      <div class="relative" :style="canvasStageStyle">
+      <!-- 背景图 -->
+      <div v-if="canvas.backgroundImage" class="absolute inset-0 pointer-events-none z-0 bg-center bg-no-repeat bg-cover"
+        :style="{ backgroundImage: `url(${canvas.backgroundImage})` }"></div>
       <!-- 网格背景 (仅编辑模式) -->
-      <div v-if="isEditMode" class="absolute inset-0 pointer-events-none z-0"
-        style="background-image: radial-gradient(#374151 1px, transparent 1px); background-size: 20px 20px;">
+      <div v-if="isEditMode && canvas.gridSize > 0" class="absolute inset-0 pointer-events-none z-0"
+        :style="{ backgroundImage: 'radial-gradient(#374151 1px, transparent 1px)', backgroundSize: `${canvas.gridSize}px ${canvas.gridSize}px` }">
       </div>
 
       <div
@@ -116,6 +135,7 @@
             <div v-if="isEditMode" class="absolute inset-0 z-10 bg-transparent pointer-events-auto"></div>
             <v-chart
               v-if="chart.type !== 'map' || mapLoaded"
+              :ref="(el) => setChartRef(el, chart.id)"
               :option="getChartOption(chart)"
               :autoresize="true"
               class="w-full h-full pointer-events-auto"
@@ -131,6 +151,7 @@
         >
           <div class="w-2.5 h-2.5 bg-indigo-400 rounded-sm"></div>
         </div>
+      </div>
       </div>
     </div>
 
@@ -189,6 +210,20 @@
               <span class="text-base">{{ getChartIcon(selectedChart.type) }}</span>
               类型：<span class="text-indigo-400 font-medium">{{ getChartLabel(selectedChart.type) }}</span>
             </div>
+          </div>
+
+          <!-- 自动刷新 -->
+          <div>
+            <label class="block text-sm font-medium text-gray-400 mb-1">自动刷新间隔（秒）</label>
+            <div class="flex items-center gap-2">
+              <input v-model.number="selectedChart.refreshInterval" type="number" min="0" max="3600" step="5"
+                class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-indigo-500" />
+              <button @click="clearRefreshInterval(selectedChart)"
+                class="px-2 py-2 border border-gray-600 rounded-lg text-gray-300 hover:text-white transition-colors text-sm whitespace-nowrap">
+                关闭
+              </button>
+            </div>
+            <p class="text-xs text-gray-500 mt-1">0 表示不自动刷新；API 数据源按间隔重新请求</p>
           </div>
 
           <!-- 图表数据编辑 -->
@@ -365,14 +400,27 @@
         </div>
       </div>
     </Transition>
+
+    <!-- 画布设置 -->
+    <CanvasSettings
+      v-if="showCanvasSettings"
+      :config="canvas"
+      default-background-color="#0f172a"
+      @close="showCanvasSettings = false"
+      @save="onCanvasSaved"
+    />
   </div>
 </template>
 
 <script lang="ts" setup>
-import { ref, onMounted, computed, watch } from 'vue'
+import { ref, onMounted, onUnmounted, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useTemplatesStore } from '../stores/templates'
-import { useCasesStore } from '../stores/cases'
+import { useCasesStore, createDefaultCanvas, type CanvasConfig } from '../stores/cases'
+import CanvasSettings from '../components/CanvasSettings.vue'
+import HistoryControls from '../components/HistoryControls.vue'
+import { createThumbnailCanvas, loadImage } from '../utils/thumbnail'
+import { useHistory, useHistoryShortcuts } from '../composables/useHistory'
 import { use } from 'echarts/core'
 import { registerMap } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
@@ -407,6 +455,8 @@ interface Chart {
   id: string; type: ChartType; title: string
   position: { x: number; y: number; width: number; height: number }; data: any
   dataSource?: ChartDataSource
+  /** 自动刷新间隔（秒），0 表示不自动刷新 */
+  refreshInterval?: number
 }
 
 /** 可选的图表类型列表 */
@@ -423,8 +473,44 @@ const router = useRouter()
 const templatesStore = useTemplatesStore()
 const casesStore = useCasesStore()
 
+// 画布配置
+const canvas = ref<CanvasConfig>(createDefaultCanvas())
+const showCanvasSettings = ref(false)
+
+function onCanvasSaved(config: CanvasConfig) {
+  canvas.value = { ...config }
+}
+
+// 画布舞台样式：按适配模式渲染大屏尺寸
+const canvasStageStyle = computed(() => {
+  const { width, height, fitMode, backgroundColor } = canvas.value
+  const base: Record<string, string> = {
+    backgroundColor,
+    overflow: 'hidden'
+  }
+  if (fitMode === 'none') {
+    return { ...base, width: `${width}px`, height: `${height}px`, flex: 'none' }
+  }
+  if (fitMode === 'fill') {
+    return { ...base, width: '100%', height: '100%' }
+  }
+  // contain：保持大屏比例，等比缩放并居中
+  return {
+    ...base,
+    aspectRatio: `${width} / ${height}`,
+    width: '100%',
+    maxWidth: '100%',
+    maxHeight: '100%'
+  }
+})
+
 const charts = ref<Chart[]>([])
 const templateName = ref('2D 大屏')
+
+// 编辑历史（撤销 / 重做）：自动追踪图表数组变化
+const { undo, redo, reset: resetHistory, canUndo, canRedo, track } = useHistory(charts)
+track()
+useHistoryShortcuts(undo, redo)
 const mapLoaded = ref(false)
 const isEditMode = ref(false)
 const selectedChartId = ref<string | null>(null)
@@ -527,6 +613,63 @@ const apiBodyText = computed({
   set: (value: string) => { apiBodyDraft.value = value }
 })
 
+// ===== 图表实例引用（用于导出缩略图） =====
+const chartRefs = new Map<string, any>()
+
+function setChartRef(el: any, chartId: string) {
+  if (el) chartRefs.set(chartId, el)
+  else chartRefs.delete(chartId)
+}
+
+function getChartInstance(chartId: string): any | null {
+  const el = chartRefs.get(chartId)
+  if (!el) return null
+  // vue-echarts 暴露 chart 实例，兼容不同版本
+  return el.chart || el
+}
+
+/** 关闭某个图表的自动刷新 */
+function clearRefreshInterval(chart: Chart) {
+  chart.refreshInterval = 0
+}
+
+/** 按画布配置合成大屏缩略图（背景 + 各图表快照） */
+async function captureCanvasThumbnail(): Promise<string> {
+  const target = createThumbnailCanvas(canvas.value.width, canvas.value.height, 480)
+  if (!target) return ''
+  const { canvas: output, ctx } = target
+
+  ctx.fillStyle = canvas.value.backgroundColor || '#0f172a'
+  ctx.fillRect(0, 0, output.width, output.height)
+
+  if (canvas.value.backgroundImage) {
+    try {
+      const bg = await loadImage(canvas.value.backgroundImage)
+      ctx.drawImage(bg, 0, 0, output.width, output.height)
+    } catch {
+      // 背景图加载失败时忽略，仅保留背景色
+    }
+  }
+
+  for (const chart of charts.value) {
+    const instance = getChartInstance(chart.id)
+    if (!instance || typeof instance.getDataURL !== 'function') continue
+    try {
+      const url = instance.getDataURL({ pixelRatio: 1, backgroundColor: 'transparent' })
+      const img = await loadImage(url)
+      const x = (chart.position.x / 100) * output.width
+      const y = (chart.position.y / 100) * output.height
+      const w = (chart.position.width / 100) * output.width
+      const h = (chart.position.height / 100) * output.height
+      ctx.drawImage(img, x, y, w, h)
+    } catch {
+      // 单个图表导出失败不影响整体缩略图
+    }
+  }
+
+  return output.toDataURL('image/jpeg', 0.72)
+}
+
 function getChartIcon(type: string): string {
   return chartTypes.find(ct => ct.type === type)?.icon || '?'
 }
@@ -579,6 +722,7 @@ function ensureChartDataSource(chart: Chart) {
 function normalizeChart(chart: Chart): Chart {
   const normalized = cloneData(chart)
   ensureChartDataSource(normalized)
+  normalized.refreshInterval = Number(chart.refreshInterval) || 0
   return normalized
 }
 
@@ -888,9 +1032,56 @@ onMounted(async () => {
       }
     }
   }
+  // 模板加载完成后清空历史
+  resetHistory()
+  // 启动图表自动刷新巡检（按各图表配置的间隔生效）
+  startAutoRefresh()
+})
+
+onUnmounted(() => {
+  stopAutoRefresh()
 })
 
 const goBack = () => router.push({ name: 'select-screen' })
+
+// ===== 图表自动刷新 =====
+const AUTO_REFRESH_TICK = 5000
+const lastRefreshAt = new Map<string, number>()
+let refreshTimer: number | null = null
+
+function stopAutoRefresh() {
+  if (refreshTimer !== null) {
+    window.clearInterval(refreshTimer)
+    refreshTimer = null
+  }
+}
+
+/** 启动自动刷新巡检：按每个图表自身配置的间隔触发 */
+function startAutoRefresh() {
+  stopAutoRefresh()
+  refreshTimer = window.setInterval(async () => {
+    const now = Date.now()
+    const targets = charts.value.filter(chart =>
+      (chart.refreshInterval || 0) > 0 &&
+      chart.dataSource?.type === 'api' &&
+      chart.dataSource.api?.url
+    )
+    if (!targets.length) return
+
+    await Promise.all(targets.map(async (chart) => {
+      const interval = (chart.refreshInterval || 0) * 1000
+      const last = lastRefreshAt.get(chart.id) || 0
+      if (now - last < interval) return
+      lastRefreshAt.set(chart.id, now)
+      try {
+        const { data } = await requestChartApi(chart.dataSource!.api!)
+        chart.data = cloneData(data)
+      } catch (err: any) {
+        console.error('[charts] 自动刷新失败:', err?.message)
+      }
+    }))
+  }, AUTO_REFRESH_TICK)
+}
 
 const refreshData = async () => {
   clearDataSourceStatus()
@@ -931,6 +1122,9 @@ async function loadCaseData(id: string) {
       caseName.value = detail.name || ''
       caseDescription.value = detail.description || ''
       templateName.value = detail.name || '2D 大屏'
+      if (detail.canvas) {
+        canvas.value = { ...createDefaultCanvas(), ...detail.canvas }
+      }
       charts.value = JSON.parse(JSON.stringify(detail.charts)).map(normalizeChart)
       const hasMap = charts.value.some((c: any) => c.type === 'map')
       if (hasMap) {
@@ -938,6 +1132,8 @@ async function loadCaseData(id: string) {
         catch(e){ console.error('Failed to load map:', e) }
       } else { mapLoaded.value = true }
     }
+    // 加载完成后清空历史，避免把初始化过程计入撤销栈
+    resetHistory()
   } catch (err: any) {
     alert('加载案例失败：' + (err?.message || '未知错误'))
   }
@@ -967,18 +1163,25 @@ async function onSaveCase() {
       title: c.title,
       position: { ...c.position },
       data: JSON.parse(JSON.stringify(c.data)),
+      refreshInterval: Number(c.refreshInterval) || 0,
       dataSource: JSON.parse(JSON.stringify({
         ...(c.dataSource || createStaticDataSource(c.data)),
         staticData: (c.dataSource?.type || 'static') === 'static' ? c.data : c.dataSource?.staticData
       }))
     }))
 
+    // 保存前自动生成大屏缩略图，上传失败时自动降级
+    const snapshot = await captureCanvasThumbnail()
+    const thumbnail = snapshot ? await casesStore.uploadThumbnail(snapshot) : ''
+
     if (caseId.value) {
       await casesStore.updateCase({
         id: caseId.value,
         name: caseName.value.trim(),
         description: caseDescription.value.trim(),
-        charts: payloadCharts
+        charts: payloadCharts,
+        canvas: { ...canvas.value },
+        thumbnail: thumbnail || undefined
       })
       saveSuccess.value = '保存成功'
       templateName.value = caseName.value
@@ -988,7 +1191,9 @@ async function onSaveCase() {
         name: caseName.value.trim(),
         description: caseDescription.value.trim(),
         type: '2d',
-        charts: payloadCharts
+        charts: payloadCharts,
+        canvas: { ...canvas.value },
+        thumbnail
       })
       if (newCase) {
         caseId.value = newCase._id

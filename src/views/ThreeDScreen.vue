@@ -29,6 +29,34 @@
           </svg>
           {{ isEditMode ? '完成编辑' : '编辑模式' }}
         </button>
+
+        <!-- 撤销 / 重做 -->
+        <HistoryControls
+          v-if="isEditMode"
+          :can-undo="canUndo"
+          :can-redo="canRedo"
+          @undo="undo"
+          @redo="redo"
+        />
+
+        <!-- 画布设置 -->
+        <button
+          v-if="isEditMode"
+          @click="showCanvasSettings = true"
+          class="px-4 py-2 bg-gray-700 hover:bg-gray-600 text-white rounded-lg transition-colors"
+        >画布设置</button>
+
+        <!-- 保存为案例 -->
+        <button
+          v-if="isEditMode"
+          @click="saveScreenCase"
+          :disabled="saving || elements.length === 0"
+          class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg transition-colors flex items-center gap-1"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"/></svg>
+          {{ saving ? '保存中...' : (caseId ? '保存更新' : '保存为案例') }}
+        </button>
+
         <button
           @click="resetCamera"
           class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg transition-colors flex items-center gap-1"
@@ -52,6 +80,7 @@
         ref="workspaceRef"
         :elements="elements"
         :readonly="!isEditMode"
+        :background-color="canvas.backgroundColor"
         @element-selected="handleElementSelected"
         @element-created="handleElementCreated"
         @update-element="handleUpdateElement"
@@ -122,6 +151,29 @@
                 </template>
               </div>
 
+              <!-- 自定义模型上传 -->
+              <div v-if="editingElement.type === 'custom'">
+                <label class="block text-sm font-medium text-gray-700 mb-1">自定义模型</label>
+                <div class="flex items-center gap-2">
+                  <button
+                    @click="pickModel"
+                    :disabled="modelUploading"
+                    class="px-3 py-2 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-sm rounded-md transition-colors"
+                  >
+                    {{ modelUploading ? '上传中...' : '上传模型' }}
+                  </button>
+                  <span class="text-xs text-gray-500">支持 glb / gltf，≤50MB</span>
+                </div>
+                <input ref="modelInput" type="file" accept=".glb,.gltf" class="hidden" @change="onModelPicked" />
+                <input
+                  type="text"
+                  v-model="editingElement.modelUrl"
+                  placeholder="模型地址 modelUrl"
+                  class="w-full mt-2 px-2 py-1 text-xs border border-gray-300 rounded-md"
+                />
+                <p v-if="modelUploadError" class="text-xs text-red-500 mt-1">{{ modelUploadError }}</p>
+              </div>
+
               <!-- 颜色（非自定义模型） -->
               <div v-if="editingElement.type !== 'custom'">
                 <label class="block text-sm font-medium text-gray-700 mb-1">颜色</label>
@@ -148,14 +200,27 @@
         </div>
       </Transition>
     </div>
+
+    <!-- 画布设置 -->
+    <CanvasSettings
+      v-if="showCanvasSettings"
+      :config="canvas"
+      default-background-color="#111827"
+      @close="showCanvasSettings = false"
+      @save="onCanvasSaved"
+    />
   </div>
 </template>
 
 <script lang="ts" setup>
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useTemplatesStore } from '../stores/templates'
+import { useCasesStore, createDefaultCanvas, type CanvasConfig } from '../stores/cases'
 import ThreeDWorkspace from '../components/ThreeDWorkspace.vue'
+import CanvasSettings from '../components/CanvasSettings.vue'
+import HistoryControls from '../components/HistoryControls.vue'
+import { useHistory, useHistoryShortcuts } from '../composables/useHistory'
 
 interface Element {
   id: string; name: string; type: 'cube' | 'sphere' | 'cylinder' | 'pyramid' | 'custom'
@@ -167,8 +232,24 @@ interface Element {
 const route = useRoute()
 const router = useRouter()
 const templatesStore = useTemplatesStore()
+const casesStore = useCasesStore()
+
+// 画布配置与保存状态
+const canvas = ref<CanvasConfig>({ ...createDefaultCanvas(), backgroundColor: '#111827' })
+const showCanvasSettings = ref(false)
+const caseId = ref<string | null>(null)
+const saving = ref(false)
+
+function onCanvasSaved(config: CanvasConfig) {
+  canvas.value = { ...config }
+}
 
 const elements = ref<Element[]>([])
+// 编辑历史（撤销 / 重做）：自动追踪元素数组变化
+const { undo, redo, reset: resetHistory, canUndo, canRedo, track } = useHistory(elements)
+track()
+useHistoryShortcuts(undo, redo)
+
 const selectedElementId = ref<string | null>(null)
 const templateName = ref('3D 大屏')
 const isEditMode = ref(false)
@@ -194,6 +275,17 @@ watch(selectedElementId, () => {
   syncEditingElement()
 })
 
+// 属性面板编辑后同步回场景元素，保证保存时能带上最新属性
+watch(editingElement, (updated) => {
+  if (!selectedElementId.value) return
+  const idx = elements.value.findIndex(el => el.id === selectedElementId.value)
+  if (idx === -1) return
+  elements.value[idx] = {
+    ...elements.value[idx],
+    ...JSON.parse(JSON.stringify(updated))
+  }
+}, { deep: true })
+
 onMounted(() => {
   const templateId = route.params.templateId as string
   if (templateId) {
@@ -205,11 +297,60 @@ onMounted(() => {
       }
     }
   }
+  // 模板加载完成后清空历史
+  resetHistory()
+})
+
+// 撤销/重做后清理失效的选中项
+watch(elements, () => {
+  if (selectedElementId.value && !elements.value.some(el => el.id === selectedElementId.value)) {
+    selectedElementId.value = null
+  }
 })
 
 const goBack = () => router.push({ name: 'select-screen' })
 
-const resetCamera = () => window.location.reload()
+// 重置视角：优先调用工作区 API，避免整页刷新丢失编辑内容
+const resetCamera = () => {
+  const workspace = workspaceRef.value as any
+  if (workspace?.resetView) {
+    workspace.resetView()
+    return
+  }
+  window.location.reload()
+}
+
+/** 保存当前 3D 场景为案例（首次创建，后续更新） */
+async function saveScreenCase() {
+  if (elements.value.length === 0 || saving.value) return
+  saving.value = true
+  try {
+    const snapshot = (workspaceRef.value as any)?.captureThumbnail?.() || ''
+    const thumbnail = snapshot ? await casesStore.uploadThumbnail(snapshot) : ''
+    const payload = {
+      name: templateName.value || '未命名大屏',
+      type: '3d' as const,
+      elements: JSON.parse(JSON.stringify(elements.value)),
+      canvas: { ...canvas.value },
+      thumbnail,
+    }
+
+    if (caseId.value) {
+      await casesStore.updateCase({ id: caseId.value, ...payload })
+      alert('保存成功')
+    } else {
+      const created = await casesStore.createCase(payload)
+      if (created?._id) {
+        caseId.value = created._id
+        alert('保存成功，可在案例库中查看')
+      }
+    }
+  } catch (err: any) {
+    alert(err?.message || '保存失败，请稍后重试')
+  } finally {
+    saving.value = false
+  }
+}
 const toggleFullscreen = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()
 
 const handleElementSelected = (elementId: string) => {
@@ -241,13 +382,38 @@ const resetEditingElement = () => {
   syncEditingElement()
 }
 
+// ===== 自定义模型上传 =====
+const modelInput = ref<HTMLInputElement | null>(null)
+const modelUploading = ref(false)
+const modelUploadError = ref('')
+
+function pickModel() {
+  modelInput.value?.click()
+}
+
+async function onModelPicked(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  modelUploading.value = true
+  modelUploadError.value = ''
+  try {
+    const asset = await casesStore.uploadAsset(file, 'model', file.name)
+    editingElement.value.modelUrl = asset.url
+  } catch (err: any) {
+    modelUploadError.value = err?.message || '模型上传失败'
+  } finally {
+    modelUploading.value = false
+    if (input) input.value = ''
+  }
+}
+
 const deleteSelectedElement = () => {
   if (!selectedElementId.value) return
   elements.value = elements.value.filter(e => e.id !== selectedElementId.value)
   selectedElementId.value = null
 }
 
-import { watch } from 'vue'
 </script>
 
 <style scoped>

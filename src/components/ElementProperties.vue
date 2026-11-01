@@ -143,6 +143,29 @@
         </div>
       </div>
 
+      <!-- 自定义模型上传 -->
+      <div v-if="element.type === 'custom'" class="space-y-2">
+        <label class="block text-sm font-medium text-gray-700">自定义模型</label>
+        <div class="flex items-center gap-2">
+          <button
+            @click="pickModel"
+            :disabled="uploading"
+            class="px-3 py-2 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-sm rounded-md transition-colors"
+          >
+            {{ uploading ? '上传中...' : '上传模型' }}
+          </button>
+          <span class="text-xs text-gray-500">支持 glb / gltf，≤50MB</span>
+        </div>
+        <input ref="modelInput" type="file" accept=".glb,.gltf" class="hidden" @change="onModelPicked" />
+        <input
+          type="text"
+          v-model="localElement.modelUrl"
+          placeholder="模型地址 modelUrl"
+          class="w-full px-2 py-1 text-xs border border-gray-300 rounded-md"
+        />
+        <p v-if="uploadError" class="text-xs text-red-500">{{ uploadError }}</p>
+      </div>
+
       <!-- 数字标签 -->
       <div class="space-y-2">
         <label class="block text-sm font-medium text-gray-700">显示数字标签</label>
@@ -174,7 +197,8 @@
 </template>
 
 <script lang="ts" setup>
-import { defineProps, defineEmits, reactive, watch } from 'vue'
+import { defineProps, defineEmits, reactive, ref, watch } from 'vue'
+import { useCasesStore } from '../stores/cases'
 
 interface Element {
   id: string
@@ -196,14 +220,46 @@ const emits = defineEmits<{
   (event: 'delete-element', elementId: string): void
 }>()
 
+// 自定义模型上传
+const casesStore = useCasesStore()
+const modelInput = ref<HTMLInputElement | null>(null)
+const uploading = ref(false)
+const uploadError = ref('')
+
+function pickModel() {
+  modelInput.value?.click()
+}
+
+async function onModelPicked(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  uploading.value = true
+  uploadError.value = ''
+  try {
+    const asset = await casesStore.uploadAsset(file, 'model', file.name)
+    localElement.modelUrl = asset.url
+  } catch (err: any) {
+    uploadError.value = err?.message || '模型上传失败'
+  } finally {
+    uploading.value = false
+    if (input) input.value = ''
+  }
+}
+
 // 响应式副本用于双向绑定
 const localElement = reactive<Element>({ ...props.element })
 
+// 内容比较：避免父子双向 watch 互相触发形成死循环
+const isSameContent = (a: any, b: any) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+
 watch(() => props.element, (newEl) => {
+  if (isSameContent(localElement, newEl)) return
   Object.assign(localElement, newEl)
 }, { deep: true })
 
 watch(localElement, (updated) => {
+  if (isSameContent(updated, props.element)) return
   emits('update-element', { ...updated } as Element)
 }, { deep: true })
 
