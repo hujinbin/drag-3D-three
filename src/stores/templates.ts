@@ -1,16 +1,28 @@
 import { defineStore } from 'pinia'
+import { hospitalTemplate } from '../data/hospitalTemplate'
+import { bigDataTemplates } from '../data/bigDataTemplates'
+import type { CanvasConfig, ScreenChart, ScreenComponent, ScreenElement } from './cases'
 
 export interface Template {
   id: string
   name: string
   description: string
   icon: string
-  data?: any
+  type?: '3d' | '2d'
+  thumbnail?: string
+  source?: { name: string; url: string }
+  data?: {
+    elements?: ScreenElement[]
+    charts?: ScreenChart[]
+    components?: ScreenComponent[]
+    canvas?: Partial<CanvasConfig>
+  }
 }
 
 export const useTemplatesStore = defineStore('templates', {
   state: () => ({
     threeDTemplates: [
+      hospitalTemplate,
       {
         id: 'basic-3d',
         name: '基础3D场景',
@@ -142,6 +154,7 @@ export const useTemplatesStore = defineStore('templates', {
       }
     ] as Template[],
     echartsTemplates: [
+      ...bigDataTemplates,
       {
         id: 'basic-2d',
         name: '基础图表',

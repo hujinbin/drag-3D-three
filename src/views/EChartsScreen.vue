@@ -70,10 +70,11 @@
         </button>
         <button
           @click="refreshData"
+          :disabled="refreshing"
           class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg transition-colors flex items-center gap-1"
         >
           <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
-          刷新数据
+          {{ refreshing ? '刷新中...' : '刷新数据' }}
         </button>
         <!-- 撤销 / 重做 -->
         <HistoryControls
@@ -97,12 +98,11 @@
     </div>
 
     <!-- 图表容器 -->
-    <div class="flex-1 relative overflow-hidden bg-gray-900 flex items-center justify-center" ref="containerRef">
+    <div class="flex-1 min-h-0 relative bg-gray-900 flex" :class="canvas.fitMode === 'none' ? 'overflow-auto items-start justify-start' : 'overflow-hidden items-center justify-center'" ref="viewportRef">
       <!-- 大屏画布舞台：按画布配置渲染尺寸、背景与适配方式 -->
-      <div class="relative" :style="canvasStageStyle">
-      <!-- 背景图 -->
-      <div v-if="canvas.backgroundImage" class="absolute inset-0 pointer-events-none z-0 bg-center bg-no-repeat bg-cover"
-        :style="{ backgroundImage: `url(${canvas.backgroundImage})` }"></div>
+      <div ref="stageRef" class="relative shrink-0" :style="canvasStageStyle">
+        <DashboardPreview :charts="[]" :canvas="canvas" :run-data-sources="false">
+          <div class="absolute inset-0 overflow-hidden" ref="containerRef">
       <!-- 网格背景 (仅编辑模式) -->
       <div v-if="isEditMode && canvas.gridSize > 0" class="absolute inset-0 pointer-events-none z-0"
         :style="{ backgroundImage: 'radial-gradient(#374151 1px, transparent 1px)', backgroundSize: `${canvas.gridSize}px ${canvas.gridSize}px` }">
@@ -111,7 +111,8 @@
       <div
         v-for="chart in charts"
         :key="chart.id"
-        class="absolute bg-gray-800 rounded-lg shadow-xl overflow-hidden transition-shadow duration-200"
+        :data-chart-id="chart.id"
+        class="dashboard-panel transition-shadow duration-200"
         :class="{
           'ring-2 ring-indigo-500 z-10': isEditMode && selectedChartId === chart.id,
           'hover:ring-1 hover:ring-indigo-400 cursor-move': isEditMode
@@ -122,24 +123,29 @@
       >
         <div class="h-full flex flex-col pointer-events-none">
           <!-- 图表头部 -->
-          <div class="px-4 py-2 bg-gray-700/90 border-b border-gray-600 flex justify-between items-center pointer-events-auto">
+          <div class="dashboard-panel-heading pointer-events-auto">
             <h3 class="text-white font-semibold select-none text-sm truncate">{{ chart.title }}</h3>
             <div v-if="isEditMode && selectedChartId === chart.id" class="flex items-center gap-1">
-              <button @click.stop="deleteChart(chart.id)" class="text-red-400 hover:text-red-300 p-1 rounded hover:bg-red-900/20">
+              <button @mousedown.stop @click.stop="duplicateChart(chart)" class="text-indigo-300 hover:text-white px-1 text-xs">复制</button>
+              <button @mousedown.stop @click.stop="deleteChart(chart.id)" aria-label="删除图表" class="text-red-400 hover:text-red-300 p-1 rounded hover:bg-red-900/20">
                 <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd"/></svg>
               </button>
             </div>
           </div>
           <!-- 图表内容 -->
-          <div class="flex-1 relative">
+          <div class="dashboard-chart relative">
             <div v-if="isEditMode" class="absolute inset-0 z-10 bg-transparent pointer-events-auto"></div>
             <v-chart
               v-if="chart.type !== 'map' || mapLoaded"
               :ref="(el) => setChartRef(el, chart.id)"
-              :option="getChartOption(chart)"
+              :option="getChartOption(chart, canvas.theme)"
               :autoresize="true"
               class="w-full h-full pointer-events-auto"
             />
+            <div v-else-if="chart.type === 'map'" class="h-full grid place-items-center text-sm text-slate-400">
+              <button v-if="mapError" @click.stop="loadMap">地图加载失败，点击重试</button>
+              <span v-else>地图加载中...</span>
+            </div>
           </div>
         </div>
 
@@ -153,7 +159,11 @@
         </div>
       </div>
       </div>
+        </DashboardPreview>
+      </div>
     </div>
+    <div v-if="dataSourceMessage" class="absolute bottom-4 left-4 px-3 py-2 bg-slate-900 rounded text-xs z-30" :class="dataSourceError ? 'text-red-300' : 'text-emerald-300'">{{ dataSourceMessage }}</div>
+    <button v-if="sourceErrors['canvas-metrics']" class="absolute top-20 left-4 px-3 py-2 bg-slate-900 rounded text-xs text-red-300 z-30" @click="refreshBinding(metricsBinding)">指标加载失败，点击重试</button>
 
     <!-- 属性编辑面板 -->
     <Transition name="slide-up">
@@ -180,12 +190,12 @@
           <div class="grid grid-cols-2 gap-3">
             <div>
               <label class="block text-sm font-medium text-gray-400 mb-1">X (%)</label>
-              <input v-model.number="selectedChart.position.x" type="number" step="1"
+              <input v-model.number="selectedChart.position.x" type="number" min="0" max="100" step="1" @change="normalizePosition(selectedChart)"
                 class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-indigo-500" />
             </div>
             <div>
               <label class="block text-sm font-medium text-gray-400 mb-1">Y (%)</label>
-              <input v-model.number="selectedChart.position.y" type="number" step="1"
+              <input v-model.number="selectedChart.position.y" type="number" min="0" max="100" step="1" @change="normalizePosition(selectedChart)"
                 class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-indigo-500" />
             </div>
           </div>
@@ -194,12 +204,12 @@
           <div class="grid grid-cols-2 gap-3">
             <div>
               <label class="block text-sm font-medium text-gray-400 mb-1">宽度 (%)</label>
-              <input v-model.number="selectedChart.position.width" type="number" min="5" step="1"
+              <input v-model.number="selectedChart.position.width" type="number" min="5" max="100" step="1" @change="normalizePosition(selectedChart)"
                 class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-indigo-500" />
             </div>
             <div>
               <label class="block text-sm font-medium text-gray-400 mb-1">高度 (%)</label>
-              <input v-model.number="selectedChart.position.height" type="number" min="5" step="1"
+              <input v-model.number="selectedChart.position.height" type="number" min="5" max="100" step="1" @change="normalizePosition(selectedChart)"
                 class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-indigo-500" />
             </div>
           </div>
@@ -212,111 +222,24 @@
             </div>
           </div>
 
-          <!-- 自动刷新 -->
-          <div>
-            <label class="block text-sm font-medium text-gray-400 mb-1">自动刷新间隔（秒）</label>
-            <div class="flex items-center gap-2">
-              <input v-model.number="selectedChart.refreshInterval" type="number" min="0" max="3600" step="5"
-                class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-indigo-500" />
-              <button @click="clearRefreshInterval(selectedChart)"
-                class="px-2 py-2 border border-gray-600 rounded-lg text-gray-300 hover:text-white transition-colors text-sm whitespace-nowrap">
-                关闭
-              </button>
-            </div>
-            <p class="text-xs text-gray-500 mt-1">0 表示不自动刷新；API 数据源按间隔重新请求</p>
-          </div>
-
           <!-- 图表数据编辑 -->
           <div class="border-t border-gray-700 pt-4">
             <h4 class="text-sm font-medium text-gray-300 mb-3">图表数据</h4>
 
-            <div class="space-y-3 mb-4">
-              <div>
-                <label class="block text-xs text-gray-500 mb-1">数据来源</label>
-                <select v-model="selectedChartDataSourceType"
-                  class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-indigo-500">
-                  <option value="static">静态数据</option>
-                  <option value="api">API 接口</option>
-                </select>
-              </div>
-
-              <template v-if="selectedChartDataSourceType === 'static'">
-                <div>
-                  <label class="block text-xs text-gray-500 mb-1">静态 JSON 数据</label>
-                  <textarea v-model="staticDataText" rows="5"
-                    class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white text-xs font-mono focus:outline-none focus:border-indigo-500 resize-none" />
-                </div>
-                <div class="flex items-center gap-2">
-                  <button @click="applyStaticDataText"
-                    class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded text-sm transition-colors">
-                    应用静态数据
-                  </button>
-                  <span v-if="dataSourceMessage" class="text-xs" :class="dataSourceError ? 'text-red-400' : 'text-green-400'">
-                    {{ dataSourceMessage }}
-                  </span>
-                </div>
-              </template>
-
-              <template v-else>
-                <div>
-                  <label class="block text-xs text-gray-500 mb-1">接口地址</label>
-                  <input v-model="selectedApiConfig.url" type="text" placeholder="/api/demo/chartData"
-                    class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-indigo-500" />
-                </div>
-                <div class="grid grid-cols-2 gap-3">
-                  <div>
-                    <label class="block text-xs text-gray-500 mb-1">请求方法</label>
-                    <select v-model="selectedApiConfig.method"
-                      class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-indigo-500">
-                      <option value="GET">GET</option>
-                      <option value="POST">POST</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label class="block text-xs text-gray-500 mb-1">响应路径</label>
-                    <input v-model="selectedApiConfig.dataPath" type="text" placeholder="data.list"
-                      class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-indigo-500" />
-                  </div>
-                </div>
-                <div>
-                  <label class="block text-xs text-gray-500 mb-1">Query 参数 JSON</label>
-                  <textarea v-model="apiParamsText" rows="3"
-                    class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white text-xs font-mono focus:outline-none focus:border-indigo-500 resize-none" />
-                </div>
-                <div>
-                  <label class="block text-xs text-gray-500 mb-1">请求头 JSON</label>
-                  <textarea v-model="apiHeadersText" rows="3"
-                    class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white text-xs font-mono focus:outline-none focus:border-indigo-500 resize-none" />
-                </div>
-                <div v-if="selectedApiConfig.method === 'POST'">
-                  <label class="block text-xs text-gray-500 mb-1">Body JSON</label>
-                  <textarea v-model="apiBodyText" rows="3"
-                    class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white text-xs font-mono focus:outline-none focus:border-indigo-500 resize-none" />
-                </div>
-                <div class="flex items-center gap-2">
-                  <button @click="debugSelectedChartApi" :disabled="apiLoading"
-                    class="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white rounded text-sm transition-colors">
-                    {{ apiLoading ? '调试中...' : '调试并写入' }}
-                  </button>
-                  <span v-if="dataSourceMessage" class="text-xs" :class="dataSourceError ? 'text-red-400' : 'text-green-400'">
-                    {{ dataSourceMessage }}
-                  </span>
-                </div>
-                <pre v-if="apiPreviewText" class="max-h-32 overflow-auto bg-gray-900 border border-gray-700 rounded-lg p-2 text-[11px] text-gray-300 whitespace-pre-wrap">{{ apiPreviewText }}</pre>
-              </template>
-            </div>
+            <DataSourceEditor v-model="selectedChartBinding" :validate="validateSelectedChartData" @refreshed="onSelectedChartData" />
+            <p v-if="selectedChart && sourceErrors[selectedChart.id]" class="text-xs text-red-400 mt-2">{{ sourceErrors[selectedChart.id] }}</p>
 
             <!-- bar / line 数据编辑 -->
-            <template v-if="selectedChartDataSourceType === 'static' && (selectedChart.type === 'bar' || selectedChart.type === 'line')">
+            <template v-if="selectedChartDataSourceType === 'static' && simpleSeriesEditor">
               <div class="space-y-3">
                 <div>
-                  <label class="block text-xs text-gray-500 mb-1">X轴标签（每行一个）</label>
-                  <textarea v-model="barLineXAxisText" rows="3"
+                <label class="block text-xs text-gray-500 mb-1">分类标签（每行一个）</label>
+                  <textarea :value="barLineXAxisText" @change="barLineXAxisText = ($event.target as HTMLTextAreaElement).value" rows="3"
                     class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-indigo-500 resize-none" />
                 </div>
                 <div>
                   <label class="block text-xs text-gray-500 mb-1">数值（每行一个，与标签对应）</label>
-                  <textarea v-model="barLineSeriesText" rows="3"
+                  <textarea :value="barLineSeriesText" @change="barLineSeriesText = ($event.target as HTMLTextAreaElement).value" rows="3"
                     class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-indigo-500 resize-none" />
                 </div>
               </div>
@@ -347,8 +270,13 @@
             <template v-else-if="selectedChartDataSourceType === 'static' && selectedChart.type === 'gauge'">
               <div>
                 <label class="block text-xs text-gray-500 mb-1">当前数值</label>
-                <input v-model.number="selectedChart.data.value" type="number" min="0" max="100"
+                <input v-model.number="selectedChart.data.value" type="number" min="0" :max="selectedChart.data.max || 100"
                   @change="syncStaticDataSource(selectedChart)"
+                  class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-indigo-500" />
+              </div>
+              <div>
+                <label class="block text-xs text-gray-500 mb-1">最大数值</label>
+                <input v-model.number="selectedChart.data.max" type="number" min="1" @change="syncStaticDataSource(selectedChart)"
                   class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-indigo-500" />
               </div>
             </template>
@@ -360,7 +288,7 @@
     <!-- 保存对话框 -->
     <Transition name="fade">
       <div v-if="saveDialogVisible" class="fixed inset-0 bg-black/60 flex items-center justify-center z-50" @click.self="saveDialogVisible = false">
-        <div class="bg-gray-800 rounded-xl shadow-2xl border border-gray-700 w-96 p-6">
+        <div class="bg-gray-800 rounded-xl shadow-2xl border border-gray-700 w-96 p-6 max-h-[90vh] overflow-y-auto">
           <h3 class="text-lg font-bold text-white mb-4">保存大屏案例</h3>
           <div class="space-y-4">
             <div>
@@ -413,16 +341,22 @@
 </template>
 
 <script lang="ts" setup>
-import { ref, onMounted, onUnmounted, computed, watch } from 'vue'
+import { ref, onMounted, onBeforeUnmount, computed, watch } from 'vue'
+import { v4 as uuidv4 } from 'uuid'
 import { useRoute, useRouter } from 'vue-router'
 import { useTemplatesStore } from '../stores/templates'
-import { useCasesStore, createDefaultCanvas, type CanvasConfig } from '../stores/cases'
+import { useCasesStore, createDefaultCanvas, type CanvasConfig, type ScreenChart, type ScreenDataBinding } from '../stores/cases'
 import CanvasSettings from '../components/CanvasSettings.vue'
+import DataSourceEditor from '../components/DataSourceEditor.vue'
+import { useScreenDataSources } from '../composables/useScreenDataSources'
+import { cloneData } from '../utils/screenDataSource'
 import HistoryControls from '../components/HistoryControls.vue'
 import { createThumbnailCanvas, loadImage } from '../utils/thumbnail'
 import { useHistory, useHistoryShortcuts } from '../composables/useHistory'
+import DashboardPreview from '../components/DashboardPreview.vue'
+import { getChartOption, validateChartData } from '../utils/chartOptions'
 import { use } from 'echarts/core'
-import { registerMap } from 'echarts/core'
+import { getMap, registerMap } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
 import { BarChart, LineChart, PieChart, GaugeChart, MapChart } from 'echarts/charts'
 import { TitleComponent, TooltipComponent, LegendComponent, GridComponent, GeoComponent, VisualMapComponent } from 'echarts/components'
@@ -431,33 +365,8 @@ import VChart from 'vue-echarts'
 use([CanvasRenderer, BarChart, LineChart, PieChart, GaugeChart, MapChart,
     TitleComponent, TooltipComponent, LegendComponent, GridComponent, GeoComponent, VisualMapComponent])
 
-/** 图表类型定义 */
-type ChartType = 'bar' | 'line' | 'pie' | 'gauge' | 'map'
-type ChartDataSourceType = 'static' | 'api'
-type HttpMethod = 'GET' | 'POST'
-
-interface ChartApiConfig {
-  url: string
-  method: HttpMethod
-  params: Record<string, any>
-  headers: Record<string, any>
-  body: any
-  dataPath: string
-}
-
-interface ChartDataSource {
-  type: ChartDataSourceType
-  staticData?: any
-  api?: ChartApiConfig
-}
-
-interface Chart {
-  id: string; type: ChartType; title: string
-  position: { x: number; y: number; width: number; height: number }; data: any
-  dataSource?: ChartDataSource
-  /** 自动刷新间隔（秒），0 表示不自动刷新 */
-  refreshInterval?: number
-}
+type Chart = ScreenChart
+type ChartType = ScreenChart['type']
 
 /** 可选的图表类型列表 */
 const chartTypes: { type: ChartType; icon: string; label: string; desc: string }[] = [
@@ -476,6 +385,10 @@ const casesStore = useCasesStore()
 // 画布配置
 const canvas = ref<CanvasConfig>(createDefaultCanvas())
 const showCanvasSettings = ref(false)
+const viewportRef = ref<HTMLElement | null>(null)
+const stageRef = ref<HTMLElement | null>(null)
+const viewportSize = ref({ width: 0, height: 0 })
+let viewportObserver: ResizeObserver | undefined
 
 function onCanvasSaved(config: CanvasConfig) {
   canvas.value = { ...config }
@@ -486,7 +399,7 @@ const canvasStageStyle = computed(() => {
   const { width, height, fitMode, backgroundColor } = canvas.value
   const base: Record<string, string> = {
     backgroundColor,
-    overflow: 'hidden'
+    overflow: 'hidden',
   }
   if (fitMode === 'none') {
     return { ...base, width: `${width}px`, height: `${height}px`, flex: 'none' }
@@ -494,28 +407,76 @@ const canvasStageStyle = computed(() => {
   if (fitMode === 'fill') {
     return { ...base, width: '100%', height: '100%' }
   }
-  // contain：保持大屏比例，等比缩放并居中
+  // 根据可用宽高计算舞台尺寸，横屏与竖屏都保持配置比例。
+  const scale = Math.min(
+    viewportSize.value.width / width,
+    viewportSize.value.height / height,
+  )
   return {
     ...base,
-    aspectRatio: `${width} / ${height}`,
-    width: '100%',
-    maxWidth: '100%',
-    maxHeight: '100%'
+    width: `${Math.max(1, width * scale)}px`,
+    height: `${Math.max(1, height * scale)}px`,
   }
 })
 
 const charts = ref<Chart[]>([])
+const savedThumbnail = ref('')
 const templateName = ref('2D 大屏')
 
-// 编辑历史（撤销 / 重做）：自动追踪图表数组变化
-const { undo, redo, reset: resetHistory, canUndo, canRedo, track } = useHistory(charts)
+// 图表与画布使用同一编辑历史，撤销设置时一并恢复标题、指标和布局。
+const editorState = computed({
+  get: () => ({ charts: charts.value, canvas: canvas.value }),
+  set: (value) => {
+    charts.value = value.charts
+    canvas.value = value.canvas
+  },
+})
+const {
+  undo,
+  redo,
+  reset: resetHistory,
+  withoutRecording,
+  canUndo,
+  canRedo,
+  track,
+} = useHistory(editorState)
 track()
 useHistoryShortcuts(undo, redo)
 const mapLoaded = ref(false)
+const mapError = ref(false)
+let mapRequest: AbortController | undefined
 const isEditMode = ref(false)
 const selectedChartId = ref<string | null>(null)
 const containerRef = ref<HTMLElement | null>(null)
 const showChartTypeMenu = ref(false)
+
+async function loadMap() {
+  if (getMap('china')) {
+    mapLoaded.value = true
+    return
+  }
+  mapRequest?.abort()
+  const controller = new AbortController()
+  mapRequest = controller
+  mapError.value = false
+  try {
+    const response = await fetch(
+      'https://geo.datav.aliyun.com/areas_v3/bound/100000_full.json',
+      { signal: controller.signal },
+    )
+    if (!response.ok) throw new Error('地图加载失败')
+    registerMap('china', await response.json())
+    mapLoaded.value = true
+  } catch (error) {
+    if (controller.signal.aborted) return
+    console.error('地图加载失败', error)
+    mapError.value = true
+  }
+}
+
+watch(() => charts.value.some(chart => chart.type === 'map'), hasMap => {
+  if (hasMap && !mapLoaded.value) void loadMap()
+})
 
 // 保存相关状态
 const caseId = ref<string | null>(null)
@@ -527,91 +488,79 @@ const saveError = ref('')
 const saveSuccess = ref('')
 const dataSourceMessage = ref('')
 const dataSourceError = ref(false)
-const apiLoading = ref(false)
-const apiPreviewText = ref('')
-
-const selectedChart = computed(() => charts.value.find(c => c.id === selectedChartId.value))
-
-watch(selectedChartId, () => {
-  staticDataDraft.value = ''
-  apiParamsDraft.value = null
-  apiHeadersDraft.value = null
-  apiBodyDraft.value = null
-  clearDataSourceStatus()
+const selectedChart = computed(() => charts.value.find(chart => chart.id === selectedChartId.value))
+const selectedChartDataSourceType = computed(() => selectedChart.value?.dataSource?.type || 'static')
+const simpleSeriesEditor = computed(() => {
+  const chart = selectedChart.value
+  return (
+    chart &&
+    (chart.type === 'bar' || chart.type === 'line') &&
+    Array.isArray(chart.data?.series) &&
+    chart.data.series.every((value: unknown) => typeof value !== 'object')
+  )
 })
-
-const selectedChartDataSourceType = computed<ChartDataSourceType>({
-  get: () => selectedChart.value?.dataSource?.type || 'static',
-  set: (type) => {
+const selectedChartBinding = computed<ScreenDataBinding>({
+  get: () => selectedChart.value || {},
+  set: (binding) => {
     const chart = selectedChart.value
     if (!chart) return
-    ensureChartDataSource(chart)
-    if (type === 'static') {
-      chart.dataSource = {
-        type: 'static',
-        staticData: cloneData(chart.data)
-      }
-    } else {
-      chart.dataSource = {
-        type: 'api',
-        staticData: chart.dataSource?.staticData,
-        api: chart.dataSource?.api || createDefaultApiConfig()
-      }
-    }
-    clearDataSourceStatus()
-  }
-})
-
-const selectedApiConfig = computed<ChartApiConfig>(() => {
-  const chart = selectedChart.value
-  if (!chart) return createDefaultApiConfig()
-  ensureChartDataSource(chart)
-  if (chart.dataSource?.type !== 'api') {
-    chart.dataSource = {
-      type: 'api',
-      staticData: chart.dataSource?.staticData,
-      api: chart.dataSource?.api || createDefaultApiConfig()
-    }
-  }
-  chart.dataSource.api = {
-    ...createDefaultApiConfig(),
-    ...(chart.dataSource.api || {})
-  }
-  return chart.dataSource.api
-})
-
-const staticDataText = computed({
-  get: () => {
-    if (staticDataDraft.value) return staticDataDraft.value
-    const chart = selectedChart.value
-    if (!chart) return ''
-    ensureChartDataSource(chart)
-    return JSON.stringify(chart.dataSource?.staticData ?? chart.data, null, 2)
+    chart.data = cloneData(binding.data)
+    chart.dataSource = cloneData(binding.dataSource)
+    chart.refreshInterval = binding.refreshInterval || 0
   },
-  set: (value: string) => {
-    staticDataDraft.value = value
-  }
 })
-
-const staticDataDraft = ref('')
-const apiParamsDraft = ref<string | null>(null)
-const apiHeadersDraft = ref<string | null>(null)
-const apiBodyDraft = ref<string | null>(null)
-
-const apiParamsText = computed({
-  get: () => apiParamsDraft.value ?? JSON.stringify(selectedChart.value?.dataSource?.api?.params || {}, null, 2),
-  set: (value: string) => { apiParamsDraft.value = value }
+const metricsBinding = computed<ScreenDataBinding>(() => ({
+  id: 'canvas-metrics',
+  data: canvas.value.metrics || [],
+  dataSource: canvas.value.metricsDataSource,
+  refreshInterval: canvas.value.metricsRefreshInterval || 0,
+}))
+const {
+  refreshAll,
+  refreshBinding,
+  errors: sourceErrors,
+  loading: sourceLoading,
+} = useScreenDataSources(() => [...charts.value, metricsBinding.value], {
+  mutate: withoutRecording,
+  validate(binding, data) {
+    if (
+      binding.id === 'canvas-metrics' &&
+      (!Array.isArray(data) ||
+        data.some(
+          (metric) =>
+            !metric ||
+            typeof metric.label !== 'string' ||
+            !['string', 'number'].includes(typeof metric.value),
+        ))
+    ) {
+      throw new Error('指标数据需要是包含 label 和 value 的数组')
+    }
+    const chart = charts.value.find((item) => item.id === binding.id)
+    if (chart) validateChartData(chart.type, data)
+  },
+  onData(binding, data) {
+    if (binding.id === 'canvas-metrics') canvas.value.metrics = data
+  },
 })
+const refreshing = computed(() => Object.values(sourceLoading.value).some(Boolean))
 
-const apiHeadersText = computed({
-  get: () => apiHeadersDraft.value ?? JSON.stringify(selectedChart.value?.dataSource?.api?.headers || {}, null, 2),
-  set: (value: string) => { apiHeadersDraft.value = value }
-})
+function onSelectedChartData(data: unknown) {
+  if (selectedChart.value) selectedChart.value.data = cloneData(data)
+}
 
-const apiBodyText = computed({
-  get: () => apiBodyDraft.value ?? JSON.stringify(selectedChart.value?.dataSource?.api?.body || {}, null, 2),
-  set: (value: string) => { apiBodyDraft.value = value }
-})
+function validateSelectedChartData(data: unknown) {
+  if (selectedChart.value) validateChartData(selectedChart.value.type, data)
+}
+
+function duplicateChart(chart: Chart) {
+  const copy = cloneData(chart)
+  copy.id = uuidv4()
+  copy.title = `${chart.title} 副本`
+  copy.position.x = Math.min(100 - copy.position.width, copy.position.x + 3)
+  copy.position.y = Math.min(100 - copy.position.height, copy.position.y + 3)
+  charts.value.push(copy)
+  selectedChartId.value = copy.id
+}
 
 // ===== 图表实例引用（用于导出缩略图） =====
 const chartRefs = new Map<string, any>()
@@ -628,46 +577,90 @@ function getChartInstance(chartId: string): any | null {
   return el.chart || el
 }
 
-/** 关闭某个图表的自动刷新 */
-function clearRefreshInterval(chart: Chart) {
-  chart.refreshInterval = 0
-}
-
-/** 按画布配置合成大屏缩略图（背景 + 各图表快照） */
+/** 缩略图按实际舞台布局合成标题、指标和图表，避免画布适配后位置错位。 */
 async function captureCanvasThumbnail(): Promise<string> {
-  const target = createThumbnailCanvas(canvas.value.width, canvas.value.height, 480)
+  const stage = stageRef.value
+  const bounds = stage?.getBoundingClientRect()
+  if (!stage || !bounds?.width || !bounds.height) return ''
+  const target = createThumbnailCanvas(
+    canvas.value.width,
+    canvas.value.height,
+    480,
+  )
   if (!target) return ''
   const { canvas: output, ctx } = target
-
+  const scaleX = output.width / bounds.width
+  const scaleY = output.height / bounds.height
   ctx.fillStyle = canvas.value.backgroundColor || '#0f172a'
   ctx.fillRect(0, 0, output.width, output.height)
 
   if (canvas.value.backgroundImage) {
     try {
-      const bg = await loadImage(canvas.value.backgroundImage)
-      ctx.drawImage(bg, 0, 0, output.width, output.height)
-    } catch {
-      // 背景图加载失败时忽略，仅保留背景色
+      const background = new Image()
+      background.crossOrigin = 'anonymous'
+      background.src = canvas.value.backgroundImage
+      await background.decode()
+      ctx.drawImage(background, 0, 0, output.width, output.height)
+    } catch (error) {
+      console.error('缩略图背景加载失败', error)
     }
   }
 
+  for (const panel of stage.querySelectorAll<HTMLElement>(
+    '.dashboard-panel, .dashboard-metric',
+  )) {
+    const rect = panel.getBoundingClientRect()
+    ctx.fillStyle = '#10263b'
+    ctx.fillRect(
+      (rect.left - bounds.left) * scaleX,
+      (rect.top - bounds.top) * scaleY,
+      rect.width * scaleX,
+      rect.height * scaleY,
+    )
+  }
   for (const chart of charts.value) {
     const instance = getChartInstance(chart.id)
     if (!instance || typeof instance.getDataURL !== 'function') continue
     try {
-      const url = instance.getDataURL({ pixelRatio: 1, backgroundColor: 'transparent' })
-      const img = await loadImage(url)
-      const x = (chart.position.x / 100) * output.width
-      const y = (chart.position.y / 100) * output.height
-      const w = (chart.position.width / 100) * output.width
-      const h = (chart.position.height / 100) * output.height
-      ctx.drawImage(img, x, y, w, h)
-    } catch {
-      // 单个图表导出失败不影响整体缩略图
+      const image = await loadImage(
+        instance.getDataURL({ pixelRatio: 1, backgroundColor: 'transparent' }),
+      )
+      const element = instance.getDom?.() || chartRefs.get(chart.id)?.$el
+      const rect = element?.getBoundingClientRect()
+      if (!rect) continue
+      ctx.drawImage(
+        image,
+        (rect.left - bounds.left) * scaleX,
+        (rect.top - bounds.top) * scaleY,
+        rect.width * scaleX,
+        rect.height * scaleY,
+      )
+    } catch (error) {
+      console.error('图表缩略图生成失败', error)
     }
   }
-
-  return output.toDataURL('image/jpeg', 0.72)
+  for (const element of stage.querySelectorAll<HTMLElement>(
+    '.heading-title h1, .heading-title p, .metric-label, .metric-reading strong, .metric-reading small, .dashboard-panel-heading h3',
+  )) {
+    const rect = element.getBoundingClientRect()
+    const style = window.getComputedStyle(element)
+    const fontSize = parseFloat(style.fontSize) * scaleY
+    ctx.font = `${style.fontWeight} ${fontSize}px ${style.fontFamily}`
+    ctx.fillStyle = style.color
+    ctx.textBaseline = 'top'
+    ctx.fillText(
+      element.innerText,
+      (rect.left - bounds.left) * scaleX,
+      (rect.top - bounds.top) * scaleY,
+      rect.width * scaleX,
+    )
+  }
+  try {
+    return output.toDataURL('image/jpeg', 0.72)
+  } catch (error) {
+    console.error('缩略图导出失败', error)
+    return ''
+  }
 }
 
 function getChartIcon(type: string): string {
@@ -682,161 +675,28 @@ const getChartStyle = (chart: Chart) => ({
   width: `${chart.position.width}%`, height: `${chart.position.height}%`
 })
 
-function cloneData<T>(data: T): T {
-  return JSON.parse(JSON.stringify(data ?? null))
-}
-
-function createDefaultApiConfig(): ChartApiConfig {
-  return {
-    url: '',
-    method: 'GET',
-    params: {},
-    headers: {},
-    body: {},
-    dataPath: ''
-  }
-}
-
-function createStaticDataSource(data: any): ChartDataSource {
-  return {
-    type: 'static',
-    staticData: cloneData(data)
-  }
-}
-
-function ensureChartDataSource(chart: Chart) {
-  if (!chart.dataSource) {
-    chart.dataSource = createStaticDataSource(chart.data)
-  }
-  if (chart.dataSource.type === 'static') {
-    chart.dataSource.staticData = chart.dataSource.staticData ?? cloneData(chart.data)
-  }
-  if (chart.dataSource.type === 'api') {
-    chart.dataSource.api = {
-      ...createDefaultApiConfig(),
-      ...(chart.dataSource.api || {})
-    }
-  }
+function normalizePosition(chart: Chart) {
+  const position = chart.position
+  position.width = Math.max(5, Math.min(100, Number(position.width) || 30))
+  position.height = Math.max(5, Math.min(100, Number(position.height) || 25))
+  position.x = Math.max(
+    0,
+    Math.min(100 - position.width, Number(position.x) || 0),
+  )
+  position.y = Math.max(
+    0,
+    Math.min(100 - position.height, Number(position.y) || 0),
+  )
 }
 
 function normalizeChart(chart: Chart): Chart {
   const normalized = cloneData(chart)
-  ensureChartDataSource(normalized)
+  normalized.dataSource ||= {
+    type: 'static',
+    staticData: cloneData(chart.data),
+  }
   normalized.refreshInterval = Number(chart.refreshInterval) || 0
   return normalized
-}
-
-function clearDataSourceStatus() {
-  dataSourceMessage.value = ''
-  dataSourceError.value = false
-  apiPreviewText.value = ''
-}
-
-function setDataSourceStatus(message: string, isError = false) {
-  dataSourceMessage.value = message
-  dataSourceError.value = isError
-}
-
-function safeJsonParse(value: string, fallback: any, fieldName: string) {
-  const text = value.trim()
-  if (!text) return fallback
-  try {
-    return JSON.parse(text)
-  } catch {
-    throw new Error(`${fieldName} 不是有效 JSON`)
-  }
-}
-
-function getByPath(source: any, path?: string) {
-  if (!path?.trim()) return source
-  return path.split('.').filter(Boolean).reduce((acc, key) => acc == null ? undefined : acc[key], source)
-}
-
-function buildApiUrl(config: ChartApiConfig) {
-  const url = new URL(config.url, window.location.origin)
-  Object.entries(config.params || {}).forEach(([key, value]) => {
-    if (value !== undefined && value !== null && value !== '') {
-      url.searchParams.set(key, String(value))
-    }
-  })
-  return url.toString()
-}
-
-async function requestChartApi(config: ChartApiConfig) {
-  if (!config.url.trim()) throw new Error('请填写接口地址')
-  const init: RequestInit = {
-    method: config.method,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(config.headers || {})
-    }
-  }
-  if (config.method === 'POST') {
-    init.body = JSON.stringify(config.body ?? {})
-  }
-
-  const response = await fetch(buildApiUrl(config), init)
-  const text = await response.text()
-  let body: any = text
-  try {
-    body = text ? JSON.parse(text) : null
-  } catch {
-    // 非 JSON 响应也展示出来，便于定位接口问题。
-  }
-  if (!response.ok) {
-    throw new Error(`接口请求失败：${response.status} ${response.statusText}`)
-  }
-  const data = getByPath(body, config.dataPath)
-  if (data === undefined) {
-    throw new Error('响应路径未匹配到数据')
-  }
-  return { body, data }
-}
-
-function applyStaticDataText() {
-  const chart = selectedChart.value
-  if (!chart) return
-  try {
-    const data = safeJsonParse(staticDataText.value, chart.data, '静态数据')
-    chart.data = cloneData(data)
-    chart.dataSource = createStaticDataSource(data)
-    staticDataDraft.value = ''
-    setDataSourceStatus('静态数据已应用')
-  } catch (err: any) {
-    setDataSourceStatus(err?.message || '静态数据格式错误', true)
-  }
-}
-
-async function debugSelectedChartApi() {
-  const chart = selectedChart.value
-  if (!chart) return
-  ensureChartDataSource(chart)
-  const api = chart.dataSource?.api
-  if (!api) return
-
-  apiLoading.value = true
-  clearDataSourceStatus()
-  try {
-    api.params = safeJsonParse(apiParamsText.value, {}, 'Query 参数')
-    api.headers = safeJsonParse(apiHeadersText.value, {}, '请求头')
-    api.body = safeJsonParse(apiBodyText.value, {}, 'Body')
-    const { body, data } = await requestChartApi(api)
-    chart.data = cloneData(data)
-    chart.dataSource = {
-      type: 'api',
-      staticData: chart.dataSource?.staticData,
-      api: cloneData(api)
-    }
-    apiParamsDraft.value = null
-    apiHeadersDraft.value = null
-    apiBodyDraft.value = null
-    apiPreviewText.value = JSON.stringify({ raw: body, extracted: data }, null, 2)
-    setDataSourceStatus('接口数据已写入')
-  } catch (err: any) {
-    setDataSourceStatus(err?.message || '接口调试失败', true)
-  } finally {
-    apiLoading.value = false
-  }
 }
 
 // ===== 拖拽和调整大小 =====
@@ -852,12 +712,13 @@ function addChartWithType(type: ChartType) {
 
   const defaultData = getDefaultChartData(type)
   const newChart: Chart = {
-    id: `chart-${Date.now()}`,
+    id: uuidv4(),
     type,
     title: defaultData.title,
     position: { x: Math.random() * 40 + 5, y: Math.random() * 30 + 5, width: 30, height: 25 },
     data: defaultData.data,
-    dataSource: createStaticDataSource(defaultData.data)
+    dataSource: { type: 'static', staticData: cloneData(defaultData.data) },
+    refreshInterval: 0
   }
   charts.value.push(newChart)
   selectedChartId.value = newChart.id
@@ -891,12 +752,13 @@ const barLineXAxisText = computed({
   get: () => {
     const c = selectedChart.value
     if (!c || (c.type !== 'bar' && c.type !== 'line')) return ''
-    return (c.data.xAxis || []).join('\\n')
+    return (c.data?.xAxis || c.data?.yAxis || []).join('\n')
   },
   set: (val: string) => {
     const c = selectedChart.value
     if (!c || (c.type !== 'bar' && c.type !== 'line')) return
-    c.data.xAxis = val.split('\\n').map(s => s.trim()).filter(Boolean)
+    const axis = Array.isArray(c.data.yAxis) ? 'yAxis' : 'xAxis'
+    c.data[axis] = val.split(/\r?\n|\\n/).map(s => s.trim()).filter(Boolean)
     syncStaticDataSource(c)
   }
 })
@@ -905,22 +767,20 @@ const barLineSeriesText = computed({
   get: () => {
     const c = selectedChart.value
     if (!c || (c.type !== 'bar' && c.type !== 'line')) return ''
-    return (c.data.series || []).join('\\n')
+    return (c.data?.series || []).join('\n')
   },
   set: (val: string) => {
     const c = selectedChart.value
     if (!c || (c.type !== 'bar' && c.type !== 'line')) return
-    c.data.series = val.split('\\n').map(s => Number(s.trim())).filter(n => !isNaN(n))
+    c.data.series = val.split(/\r?\n|\\n/).map(s => Number(s.trim())).filter(n => !isNaN(n))
     syncStaticDataSource(c)
   }
 })
 
 function syncStaticDataSource(chart?: Chart) {
   if (!chart) return
-  ensureChartDataSource(chart)
-  if (chart.dataSource?.type === 'static') {
-    chart.dataSource.staticData = cloneData(chart.data)
-    staticDataDraft.value = ''
+  if (chart.dataSource?.type !== 'api') {
+    chart.dataSource = { type: 'static', staticData: cloneData(chart.data) }
   }
 }
 
@@ -968,50 +828,24 @@ const onMouseMove = (e: MouseEvent) => {
     activeChart.position.height = Math.max(8, Math.min(100 - activeChart.position.y, startHeight + dy))
   }
 }
+onBeforeUnmount(() => {
+  onMouseUp()
+  viewportObserver?.disconnect()
+  mapRequest?.abort()
+})
+
 const onMouseUp = () => {
   isDragging = false; isResizing = false; activeChart = null
   window.removeEventListener('mousemove', onMouseMove); window.removeEventListener('mouseup', onMouseUp)
 }
 
-// ===== ECharts 配置 =====
-const getChartOption = (chart: Chart) => {
-  const base = {
-    backgroundColor: 'transparent',
-    tooltip: { trigger: 'axis', backgroundColor: 'rgba(0,0,0,0.85)', borderColor: '#333', textStyle: { color: '#fff' }, axisPointer: { crossStyle: { color: '#999' } } }
-  }
-  switch (chart.type) {
-    case 'bar':
-      return { ...base, grid: { left: 55, right: 20, top: 30, bottom: 30 },
-        xAxis: { type: 'category', data: chart.data.xAxis || chart.data.yAxis, axisLine: { lineStyle:{color:'#666'}}, axisLabel:{color:'#999'} },
-        yAxis: { type: 'value', axisLine: {lineStyle:{color:'#666'}}, axisLabel:{color:'#999'}, splitLine:{lineStyle:{color:'#333'}} },
-        series: [{data: chart.data.series, type: 'bar', itemStyle:{color:{type:'linear',x:0,y:0,x2:0,y2:1,colorStops:[{offset:0,color:'#3B82F6'},{offset:1,color:'#1D4ED8'}]}}}] }
-    case 'line':
-      return { ...base, grid: { left: 55, right: 20, top: 30, bottom: 30 },
-        xAxis: { type: 'category', data: chart.data.xAxis, axisLine:{lineStyle:{color:'#666'}}, axisLabel:{color:'#999'} },
-        yAxis: { type: 'value', axisLine:{lineStyle:{color:'#666'}}, axisLabel:{color:'#999'}, splitLine:{lineStyle:{color:'#333'}} },
-        series: [{data: chart.data.series, type: 'line', smooth:true, lineStyle:{color:'#10B981',width:3},
-          areaStyle:{color:{type:'linear',x:0,y:0,x2:0,y2:1,colorStops:[{offset:0,color:'rgba(16,185,129,0.3)'},{offset:1,color:'rgba(16,185,129,0.05)'}]}}}] }
-    case 'pie':
-      return { ...base, tooltip: { trigger: 'item', backgroundColor:'rgba(0,0,0,0.85)', borderColor:'#333', textStyle:{color:'#fff'} },
-        legend: { orient:'vertical', right:'8%', top:'center', textStyle:{color:'#999'}, itemWidth:12,itemHeight:12 },
-        series: [{type:'pie',radius:['38%','68%'], avoidLabelOverlap:false, itemStyle:{borderRadius:8,borderColor:'#1F2937',borderWidth:2},
-          label:{show:true, color:'#999',fontSize:11}, emphasis:{label:{show:true,fontSize:14,fontWeight:'bold'}}, data: chart.data}] }
-    case 'gauge':
-      return { ...base, series: [{type:'gauge', progress:{show:true,width:16}, axisLine:{lineStyle:{width:16,color:[[0.3,'#10B981'],[0.7,'#F59E0B'],[1,'#EF4444']]}},
-        axisTick:{show:false}, splitLine:{length:12,lineStyle:{width:2,color:'#999'}}, axisLabel:{distance:22,color:'#999',fontSize:11},
-        anchor:{show:true,showAbove:true,size:22,itemStyle:{borderWidth:8,borderColor:'#3B82F6'}}, title:{show:false},
-        detail:{valueAnimation:true,fontSize:28,offsetCenter:[0,'65%'],color:'#fff',formatter:'{value}%'}, data:[{value: chart.data.value}]}] }
-    case 'map':
-      return { ...base, tooltip: {trigger:'item', backgroundColor:'rgba(0,0,0,0.85)', borderColor:'#333', textStyle:{color:'#fff'} },
-        visualMap: {min:0,max:2500,text:['高','低'],realtime:false,calculable:true,inRange:{color:['#50a3ba','#eac736','#d94e5d']},textStyle:{color:'#fff'},left:'left',bottom:20},
-        geo: {map:'china',roam:true,itemStyle:{areaColor:'#323c48',borderColor:'#111'},
-          emphasis:{itemStyle:{areaColor:'#2a333d'},label:{show:false}}},
-        series:[{name:chart.title,type:'map',map:'china',geoIndex:0,data:chart.data}] }
-    default: return base
-  }
-}
-
 onMounted(async () => {
+  if (viewportRef.value) {
+    viewportObserver = new ResizeObserver(([entry]) => {
+      if (entry) viewportSize.value = { width: entry.contentRect.width, height: entry.contentRect.height }
+    })
+    viewportObserver.observe(viewportRef.value)
+  }
   const tid = route.params.templateId as string
   const cid = route.query.caseId as string
   if (cid) {
@@ -1022,92 +856,27 @@ onMounted(async () => {
     if (tpl) {
       templateName.value = tpl.name
       caseName.value = tpl.name
+      caseDescription.value = tpl.description
+      canvas.value = { ...createDefaultCanvas(), ...cloneData(tpl.data?.canvas || {}) }
+      savedThumbnail.value = tpl.thumbnail || ''
       if (tpl.data?.charts) {
-        const hasMap = tpl.data.charts.some((c: any) => c.type === 'map')
-        if (hasMap) {
-          try { const r = await fetch('https://geo.datav.aliyun.com/areas_v3/bound/100000_full.json'); const mj = await r.json(); registerMap('china', mj); mapLoaded.value = true }
-          catch (e) { console.error('Failed to load map:', e) }
-        } else { mapLoaded.value = true }
         charts.value = JSON.parse(JSON.stringify(tpl.data.charts)).map(normalizeChart)
       }
     }
   }
   // 模板加载完成后清空历史
   resetHistory()
-  // 启动图表自动刷新巡检（按各图表配置的间隔生效）
-  startAutoRefresh()
 })
 
-onUnmounted(() => {
-  stopAutoRefresh()
-})
 
 const goBack = () => router.push({ name: 'select-screen' })
 
-// ===== 图表自动刷新 =====
-const AUTO_REFRESH_TICK = 5000
-const lastRefreshAt = new Map<string, number>()
-let refreshTimer: number | null = null
-
-function stopAutoRefresh() {
-  if (refreshTimer !== null) {
-    window.clearInterval(refreshTimer)
-    refreshTimer = null
-  }
-}
-
-/** 启动自动刷新巡检：按每个图表自身配置的间隔触发 */
-function startAutoRefresh() {
-  stopAutoRefresh()
-  refreshTimer = window.setInterval(async () => {
-    const now = Date.now()
-    const targets = charts.value.filter(chart =>
-      (chart.refreshInterval || 0) > 0 &&
-      chart.dataSource?.type === 'api' &&
-      chart.dataSource.api?.url
-    )
-    if (!targets.length) return
-
-    await Promise.all(targets.map(async (chart) => {
-      const interval = (chart.refreshInterval || 0) * 1000
-      const last = lastRefreshAt.get(chart.id) || 0
-      if (now - last < interval) return
-      lastRefreshAt.set(chart.id, now)
-      try {
-        const { data } = await requestChartApi(chart.dataSource!.api!)
-        chart.data = cloneData(data)
-      } catch (err: any) {
-        console.error('[charts] 自动刷新失败:', err?.message)
-      }
-    }))
-  }, AUTO_REFRESH_TICK)
-}
-
 const refreshData = async () => {
-  clearDataSourceStatus()
-  let apiCount = 0
-  let staticCount = 0
-  const nextCharts = await Promise.all(charts.value.map(async (ch) => {
-    ensureChartDataSource(ch)
-    if (ch.dataSource?.type === 'api' && ch.dataSource.api?.url) {
-      try {
-        const { data } = await requestChartApi(ch.dataSource.api)
-        apiCount += 1
-        return { ...ch, data: cloneData(data) }
-      } catch (err: any) {
-        console.error('[charts] API 刷新失败:', err.message)
-        return ch
-      }
-    }
-    staticCount += 1
-    if (Array.isArray(ch.data?.series)) {
-      const data = { ...ch.data, series: ch.data.series.map(() => Math.floor(Math.random() * 100)) }
-      return { ...ch, data, dataSource: createStaticDataSource(data) }
-    }
-    return ch
-  }))
-  charts.value = nextCharts
-  setDataSourceStatus(`已刷新：API ${apiCount} 个，静态 ${staticCount} 个`)
+  await refreshAll()
+  dataSourceError.value = Object.keys(sourceErrors.value).length > 0
+  dataSourceMessage.value = dataSourceError.value
+    ? '部分数据加载失败，请检查对应数据源'
+    : '数据已刷新'
 }
 
 const toggleFullscreen = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()
@@ -1122,15 +891,9 @@ async function loadCaseData(id: string) {
       caseName.value = detail.name || ''
       caseDescription.value = detail.description || ''
       templateName.value = detail.name || '2D 大屏'
-      if (detail.canvas) {
-        canvas.value = { ...createDefaultCanvas(), ...detail.canvas }
-      }
+      canvas.value = { ...createDefaultCanvas(), ...cloneData(detail.canvas || {}) }
+      savedThumbnail.value = detail.thumbnail || ''
       charts.value = JSON.parse(JSON.stringify(detail.charts)).map(normalizeChart)
-      const hasMap = charts.value.some((c: any) => c.type === 'map')
-      if (hasMap) {
-        try { const r = await fetch('https://geo.datav.aliyun.com/areas_v3/bound/100000_full.json'); const mj = await r.json(); registerMap('china', mj); mapLoaded.value = true }
-        catch(e){ console.error('Failed to load map:', e) }
-      } else { mapLoaded.value = true }
     }
     // 加载完成后清空历史，避免把初始化过程计入撤销栈
     resetHistory()
@@ -1164,15 +927,16 @@ async function onSaveCase() {
       position: { ...c.position },
       data: JSON.parse(JSON.stringify(c.data)),
       refreshInterval: Number(c.refreshInterval) || 0,
+      ...(c.option ? { option: cloneData(c.option) } : {}),
       dataSource: JSON.parse(JSON.stringify({
-        ...(c.dataSource || createStaticDataSource(c.data)),
+        ...(c.dataSource || { type: 'static', staticData: c.data }),
         staticData: (c.dataSource?.type || 'static') === 'static' ? c.data : c.dataSource?.staticData
       }))
     }))
 
     // 保存前自动生成大屏缩略图，上传失败时自动降级
     const snapshot = await captureCanvasThumbnail()
-    const thumbnail = snapshot ? await casesStore.uploadThumbnail(snapshot) : ''
+    const nextThumbnail = snapshot ? await casesStore.uploadThumbnail(snapshot) : savedThumbnail.value
 
     if (caseId.value) {
       await casesStore.updateCase({
@@ -1180,11 +944,12 @@ async function onSaveCase() {
         name: caseName.value.trim(),
         description: caseDescription.value.trim(),
         charts: payloadCharts,
-        canvas: { ...canvas.value },
-        thumbnail: thumbnail || undefined
+        canvas: cloneData(canvas.value),
+        thumbnail: nextThumbnail || undefined
       })
       saveSuccess.value = '保存成功'
       templateName.value = caseName.value
+      savedThumbnail.value = nextThumbnail
       setTimeout(() => { saveDialogVisible.value = false }, 1000)
     } else {
       const newCase = await casesStore.createCase({
@@ -1192,13 +957,15 @@ async function onSaveCase() {
         description: caseDescription.value.trim(),
         type: '2d',
         charts: payloadCharts,
-        canvas: { ...canvas.value },
-        thumbnail
+        canvas: cloneData(canvas.value),
+        thumbnail: nextThumbnail || undefined
       })
       if (newCase) {
         caseId.value = newCase._id
+        await router.replace({ name: '2d-screen', query: { caseId: newCase._id } })
         saveSuccess.value = '保存成功'
         templateName.value = caseName.value
+        savedThumbnail.value = nextThumbnail
         setTimeout(() => { saveDialogVisible.value = false }, 1000)
       }
     }
@@ -1218,4 +985,26 @@ function goToCases() { router.push('/cases') }
 .slide-up-enter-active,.slide-up-leave-active{transition:transform 0.25s ease}.slide-up-enter-from,.slide-up-leave-to{transform:translateX(100%)}
 
 .custom-scroll::-webkit-scrollbar{width:6px}.custom-scroll::-webkit-scrollbar-track{background:transparent}.custom-scroll::-webkit-scrollbar-thumb{background:#4b5563;border-radius:3px}.custom-scroll::-webkit-scrollbar-thumb:hover{background:#6b7280}
+.data-source-editor {
+  color: #d1d5db;
+  margin: 14px 0;
+}
+.data-source-editor :deep(.help) {
+  color: #94a3b8;
+}
+.data-source-editor :deep(input),
+.data-source-editor :deep(select),
+.data-source-editor :deep(textarea) {
+  background: #374151;
+  color: #f9fafb;
+  border-color: #4b5563;
+}
+.data-source-editor :deep(button:not(.primary)) {
+  color: #dbeafe;
+  border-color: #4b5563;
+}
+.data-source-editor :deep(pre) {
+  color: #d1d5db;
+  background: #111827;
+}
 </style>

@@ -10,6 +10,14 @@ export interface CanvasConfig {
   backgroundImage: string
   fitMode: 'contain' | 'fill' | 'none'
   gridSize: number
+  templateId?: string
+  title?: string
+  subtitle?: string
+  theme?: string
+  metrics?: { label: string; value: string; unit?: string }[]
+  metricsDataSource?: ScreenDataSource
+  metricsRefreshInterval?: number
+  scene?: SceneConfig
 }
 
 /** 默认画布配置（1920×1080 大屏） */
@@ -22,6 +30,16 @@ export function createDefaultCanvas(): CanvasConfig {
     fitMode: 'contain',
     gridSize: 20
   }
+}
+
+export interface SceneConfig {
+  backgroundColor?: string
+  ambientIntensity?: number
+  directionalIntensity?: number
+  cameraPosition?: Position3D
+  target?: Position3D
+  autoRotate?: boolean
+  showGrid?: boolean
 }
 
 // ===== 接口类型定义（与 screenCase-api.md 文档一致） =====
@@ -39,13 +57,32 @@ export interface ChartApiConfig {
   dataPath?: string
 }
 
-export interface ChartDataSource {
+export interface ScreenDataSource {
   type: 'static' | 'api'
   staticData?: any
   api?: ChartApiConfig
 }
 
-export interface ScreenElement {
+export type ChartDataSource = ScreenDataSource
+
+export interface ScreenDataBinding {
+  id?: string
+  data?: any
+  dataSource?: ScreenDataSource
+  refreshInterval?: number
+}
+
+export interface ScreenComponent extends ScreenDataBinding {
+  id: string
+  type: 'metric' | 'line' | 'resource' | 'navigation' | 'timeline' | 'emergency' | 'tabs' | 'controls' | 'text'
+  name: string
+  title: string
+  visible?: boolean
+  position?: Position2D
+  config?: Record<string, any>
+}
+
+export interface ScreenElement extends ScreenDataBinding {
   id: string
   name: string
   type: 'cube' | 'sphere' | 'cylinder' | 'pyramid' | 'custom'
@@ -54,6 +91,8 @@ export interface ScreenElement {
   color: string
   number: string
   modelUrl?: string
+  rotation?: Position3D
+  visible?: boolean
 }
 
 export interface ScreenChart {
@@ -62,6 +101,7 @@ export interface ScreenChart {
   title: string
   position: Position2D
   data: any
+  option?: Record<string, any>
   dataSource?: ChartDataSource
   /** 自动刷新间隔（秒），0 表示不自动刷新 */
   refreshInterval?: number
@@ -80,6 +120,7 @@ export interface ScreenCase {
   type: '3d' | '2d'
   elements?: ScreenElement[]
   charts?: ScreenChart[]
+  components?: ScreenComponent[]
   canvas?: CanvasConfig
   thumbnail?: string
   ownerId?: string
@@ -96,6 +137,7 @@ export interface CreateCaseParams {
   type: '3d' | '2d'
   elements?: ScreenElement[]
   charts?: ScreenChart[]
+  components?: ScreenComponent[]
   canvas?: CanvasConfig
   thumbnail?: string
 }
@@ -107,6 +149,7 @@ export interface UpdateCaseParams {
   description?: string
   elements?: ScreenElement[]
   charts?: ScreenChart[]
+  components?: ScreenComponent[]
   canvas?: CanvasConfig
   thumbnail?: string
 }
@@ -197,7 +240,8 @@ export const useCasesStore = defineStore('cases', {
           type: params.type,
           elements: params.elements || [],
           charts: params.charts || [],
-          canvas: params.canvas,
+          components: params.components ? JSON.parse(JSON.stringify(params.components)) : undefined,
+          canvas: params.canvas ? JSON.parse(JSON.stringify(params.canvas)) : undefined,
           thumbnail: params.thumbnail,
           meta: {
             createdAt: Date.now(),

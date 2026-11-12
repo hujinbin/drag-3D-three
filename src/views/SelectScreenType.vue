@@ -1,143 +1,64 @@
 <template>
-  <div class="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 p-8">
-    <div class="max-w-7xl mx-auto">
-      <!-- 标题 -->
-      <div class="text-center mb-12">
-        <h1 class="text-4xl font-bold text-gray-800 mb-4">选择大屏类型</h1>
-        <p class="text-lg text-gray-600">选择适合您需求的大屏展示方式</p>
-      </div>
-
-      <!-- 选择卡片 -->
-      <div class="grid md:grid-cols-2 gap-8 mb-12">
-        <!-- 3D大屏 -->
-        <div
-          class="bg-white rounded-2xl shadow-xl overflow-hidden cursor-pointer transform transition-all duration-300 hover:scale-105 hover:shadow-2xl"
-          @click="selectType('3d')"
-        >
-          <div class="h-64 bg-gradient-to-br from-purple-500 to-indigo-600 flex items-center justify-center">
-            <div class="text-center text-white">
-              <svg class="w-32 h-32 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/>
-              </svg>
-              <h2 class="text-3xl font-bold">Three.js 3D 大屏</h2>
-            </div>
-          </div>
-          <div class="p-6">
-            <p class="text-gray-600 mb-4">使用 Three.js 创建立体、可交互的 3D 可视化大屏</p>
-            <ul class="space-y-2 text-sm text-gray-500">
-              <li class="flex items-center">
-                <svg class="w-5 h-5 mr-2 text-green-500" fill="currentColor" viewBox="0 0 20 20">
-                  <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/>
-                </svg>
-                3D 立体场景
-              </li>
-              <li class="flex items-center">
-                <svg class="w-5 h-5 mr-2 text-green-500" fill="currentColor" viewBox="0 0 20 20">
-                  <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/>
-                </svg>
-                自由视角旋转
-              </li>
-              <li class="flex items-center">
-                <svg class="w-5 h-5 mr-2 text-green-500" fill="currentColor" viewBox="0 0 20 20">
-                  <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/>
-                </svg>
-                拖拽放置元素
-              </li>
-            </ul>
-          </div>
+  <div class="template-library">
+    <div class="library-inner">
+      <header class="library-heading">
+        <div>
+          <span class="eyebrow">SCREEN TEMPLATE LIBRARY</span>
+          <h1>从一个好模板开始</h1>
+          <p>选择场景，直接进入编辑。每份模板的数据、布局和组件均可继续调整。</p>
         </div>
-
-        <!-- 2D大屏 -->
-        <div
-          class="bg-white rounded-2xl shadow-xl overflow-hidden cursor-pointer transform transition-all duration-300 hover:scale-105 hover:shadow-2xl"
-          @click="selectType('2d')"
-        >
-          <div class="h-64 bg-gradient-to-br from-blue-500 to-cyan-600 flex items-center justify-center">
-            <div class="text-center text-white">
-              <svg class="w-32 h-32 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
-              </svg>
-              <h2 class="text-3xl font-bold">ECharts 2D 大屏</h2>
-            </div>
-          </div>
-          <div class="p-6">
-            <p class="text-gray-600 mb-4">使用 ECharts 创建专业的 2D 数据可视化大屏</p>
-            <ul class="space-y-2 text-sm text-gray-500">
-              <li class="flex items-center">
-                <svg class="w-5 h-5 mr-2 text-green-500" fill="currentColor" viewBox="0 0 20 20">
-                  <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/>
-                </svg>
-                丰富的图表类型
-              </li>
-              <li class="flex items-center">
-                <svg class="w-5 h-5 mr-2 text-green-500" fill="currentColor" viewBox="0 0 20 20">
-                  <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/>
-                </svg>
-                数据实时更新
-              </li>
-              <li class="flex items-center">
-                <svg class="w-5 h-5 mr-2 text-green-500" fill="currentColor" viewBox="0 0 20 20">
-                  <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/>
-                </svg>
-                响应式布局
-              </li>
-            </ul>
-          </div>
-        </div>
+        <router-link to="/cases" class="my-cases">我的大屏 ↗</router-link>
+      </header>
+      <div class="type-tabs" aria-label="大屏模板类型">
+        <button :class="{ active: selectedType === '3d' }" @click="selectType('3d')">立体场景 <span>3D · {{ templatesStore.threeDTemplates.length }}</span></button>
+        <button :class="{ active: selectedType === '2d' }" @click="selectType('2d')">数据大屏 <span>2D · {{ templatesStore.echartsTemplates.length }}</span></button>
+        <router-link :to="selectedType === '3d' ? '/editor' : '/2d-screen'" class="blank-link">＋ 从空白新建</router-link>
       </div>
-
-      <!-- 模板选择 -->
-      <div v-if="selectedType" class="bg-white rounded-2xl shadow-xl p-8">
-        <h2 class="text-2xl font-bold text-gray-800 mb-6">
-          选择{{ selectedType === '3d' ? '3D' : '2D' }}模板
-        </h2>
-        <div class="grid md:grid-cols-3 gap-6">
-          <div
-            v-for="template in currentTemplates"
-            :key="template.id"
-            class="border-2 border-gray-200 rounded-xl p-4 cursor-pointer transition-all duration-300 hover:border-indigo-500 hover:shadow-lg"
-            @click="selectTemplate(template.id)"
-          >
-            <div class="aspect-video bg-gray-100 rounded-lg mb-4 flex items-center justify-center">
-              <span class="text-4xl">{{ template.icon }}</span>
-            </div>
-            <h3 class="font-semibold text-gray-800 mb-2">{{ template.name }}</h3>
-            <p class="text-sm text-gray-600">{{ template.description }}</p>
-          </div>
-        </div>
+      <div class="section-heading">
+        <h2>{{ selectedType === '3d' ? '3D 场景模板' : '2D 数据可视化模板' }}</h2>
+        <span>{{ selectedType === '3d' ? '新增 · 智慧医院运行中心' : '新增 · BigDataView 三个行业模板' }}</span>
       </div>
+      <div class="template-grid">
+        <TemplateCard v-for="template in currentTemplates" :key="template.id" :template="template" :type="selectedType" />
+      </div>
+      <p class="library-note">模板内展示的数据为演示数据。2D 图表可在编辑器中替换静态数据或配置 API 数据源。</p>
     </div>
   </div>
 </template>
 
 <script lang="ts" setup>
-import { ref, computed } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useTemplatesStore } from '../stores/templates'
+import TemplateCard from '../components/TemplateCard.vue'
 
+const route = useRoute()
 const router = useRouter()
 const templatesStore = useTemplatesStore()
-
-const selectedType = ref<'3d' | '2d' | null>(null)
-
-const currentTemplates = computed(() => {
-  if (selectedType.value === '3d') {
-    return templatesStore.threeDTemplates
-  } else if (selectedType.value === '2d') {
-    return templatesStore.echartsTemplates
-  }
-  return []
-})
-
-const selectType = (type: '3d' | '2d') => {
-  selectedType.value = type
-}
-
-const selectTemplate = (templateId: string) => {
-  if (selectedType.value === '3d') {
-    router.push({ name: '3d-screen', params: { templateId } })
-  } else if (selectedType.value === '2d') {
-    router.push({ name: '2d-screen', params: { templateId } })
-  }
-}
+const selectedType = computed(() => route.query.type === '2d' ? '2d' : '3d')
+const currentTemplates = computed(() => selectedType.value === '3d' ? templatesStore.threeDTemplates : templatesStore.echartsTemplates)
+const selectType = (type: '3d' | '2d') => router.replace({ query: { ...route.query, type } })
 </script>
+
+<style scoped>
+.template-library { min-height: calc(100vh - 72px); background: #f2f6fb; color: #142b42; padding: 52px 32px; }
+.library-inner { max-width: 1240px; margin: auto; }
+.library-heading { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.eyebrow { color: #0879c9; font-size: 10px; font-weight: 700; letter-spacing: 2.5px; }
+h1 { margin: 12px 0; font-size: 36px; font-weight: 750; letter-spacing: -1px; }
+.library-heading p { color: #6a7e92; font-size: 14px; line-height: 1.8; }
+.my-cases { border: 1px solid #c8d8e8; padding: 12px 18px; border-radius: 8px; font-size: 13px; white-space: nowrap; }
+.type-tabs { display: flex; align-items: center; gap: 10px; margin: 34px 0 32px; border-bottom: 1px solid #d6e1ed; padding-bottom: 18px; }
+.type-tabs button { display: flex; align-items: center; gap: 16px; padding: 12px 20px; border: 1px solid #d6e2ee; border-radius: 9px; background: #fff; font-size: 14px; font-weight: 600; }
+.type-tabs button span { color: #72879c; font-size: 11px; }
+.type-tabs button.active { color: #fff; border-color: #0869ed; background: #0869ed; box-shadow: 0 4px 10px #0869ed25; }
+.type-tabs button.active span { color: #d7eaff; }
+.blank-link { margin-left: auto; color: #2e647f; font-size: 13px; }
+.section-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
+h2 { font-size: 18px; font-weight: 700; }
+.section-heading span { color: #678298; font-size: 12px; }
+.template-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+.library-note { margin-top: 26px; font-size: 12px; color: #7c8fa1; line-height: 1.7; }
+@media (max-width: 1000px) { .template-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .template-library { padding: 28px 18px; } h1 { font-size: 27px; } .library-heading { align-items: flex-start; } .my-cases { padding: 8px; } .template-grid { grid-template-columns: 1fr; } .type-tabs { flex-wrap: wrap; } .type-tabs button { padding: 10px; gap: 8px; } .blank-link { width: 100%; margin-top: 10px; } .section-heading { align-items: flex-start; flex-direction: column; } }
+</style>

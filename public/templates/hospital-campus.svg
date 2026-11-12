@@ -1,0 +1,162 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  width="960"
+  height="540"
+  viewBox="0 0 960 540"
+>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#c8edff" />
+      <stop offset="1" stop-color="#9bc2ba" />
+    </linearGradient>
+    <linearGradient id="panel" x2="1" y2="1">
+      <stop stop-color="#effbff" />
+      <stop offset="1" stop-color="#d8f0fb" stop-opacity=".94" />
+    </linearGradient>
+    <pattern id="windows" width="14" height="14" patternUnits="userSpaceOnUse">
+      <rect width="14" height="14" fill="#e2eef0" />
+      <rect x="2" y="3" width="10" height="7" fill="#628e9e" />
+    </pattern>
+    <filter id="shadow">
+      <feDropShadow
+        dx="0"
+        dy="5"
+        stdDeviation="6"
+        flood-color="#276180"
+        flood-opacity=".2"
+      />
+    </filter>
+  </defs>
+  <rect width="960" height="540" fill="url(#sky)" />
+  <path d="M120 405L528 155L894 342L492 555Z" fill="#5d9679" />
+  <path d="M143 405L528 174L871 344L492 530Z" fill="#718e92" />
+  <path d="M174 404L529 194L837 344L490 510Z" fill="#d6dfcc" />
+  <path d="M204 400L529 217L807 346L490 491Z" fill="#84a78a" />
+  <g
+    stroke="#e7f1ec"
+    stroke-width="4"
+    fill="url(#windows)"
+    filter="url(#shadow)"
+  >
+    <path d="M352 258V369L420 404V293Z" />
+    <path d="M352 258L419 225L488 258L420 293Z" fill="#eef4f1" />
+    <path d="M420 293L488 258V368L420 404Z" />
+    <path d="M569 181V330L628 359V211Z" />
+    <path d="M569 181L627 154L688 184L628 211Z" fill="#eef4f1" />
+    <path d="M628 211L688 184V331L628 359Z" />
+    <path d="M495 275V356L547 382V300Z" />
+    <path d="M495 275L547 251L600 277L547 300Z" fill="#eef4f1" />
+    <path d="M547 300L600 277V356L547 382Z" />
+    <path d="M275 265V325L321 348V288Z" />
+    <path d="M275 265L320 244L368 266L321 288Z" fill="#eef4f1" />
+    <path d="M321 288L368 266V326L321 348Z" />
+    <path d="M633 338V394L681 418V362Z" />
+    <path d="M633 338L680 314L730 339L681 362Z" fill="#eef4f1" />
+    <path d="M681 362L730 339V394L681 418Z" />
+    <path d="M421 383V424L524 476V434Z" />
+    <path d="M421 383L483 354L588 404L524 434Z" fill="#eff7f3" />
+    <path d="M524 434L588 404V445L524 476Z" />
+  </g>
+  <g fill="#33765d">
+    <circle cx="269" cy="393" r="10" />
+    <circle cx="298" cy="409" r="9" />
+    <circle cx="330" cy="426" r="10" />
+    <circle cx="365" cy="442" r="9" />
+    <circle cx="729" cy="296" r="10" />
+    <circle cx="757" cy="312" r="9" />
+    <circle cx="778" cy="329" r="10" />
+    <circle cx="622" cy="448" r="11" />
+    <circle cx="656" cy="435" r="9" />
+  </g>
+  <g fill="url(#panel)" stroke="#ffffff" filter="url(#shadow)">
+    <rect x="10" y="10" width="940" height="74" rx="14" />
+    <rect x="10" y="98" width="198" height="268" rx="13" />
+    <rect x="10" y="378" width="198" height="111" rx="13" />
+    <rect x="750" y="98" width="200" height="291" rx="13" />
+    <rect x="750" y="400" width="200" height="89" rx="13" />
+    <rect x="10" y="500" width="940" height="30" rx="9" />
+  </g>
+  <g font-family="Microsoft YaHei,sans-serif" fill="#102b70">
+    <text x="33" y="42" font-size="25" font-weight="bold">
+      同济医院光谷院区
+    </text>
+    <text x="33" y="66" font-size="16" font-weight="bold">智慧运行中心</text>
+    <text x="382" y="36" font-size="10">累计接诊</text>
+    <text x="382" y="64" font-size="25" font-weight="bold">1,286</text>
+    <text x="540" y="36" font-size="10">当前候诊</text>
+    <text x="540" y="64" font-size="25" font-weight="bold">172</text>
+    <text x="688" y="36" font-size="10">开放服务点</text>
+    <text x="688" y="64" font-size="25" font-weight="bold">48</text>
+    <text x="837" y="54" font-size="22">◷ 10:00</text>
+    <text x="29" y="129" font-size="17" font-weight="bold">⌖ 院区导览</text>
+    <rect x="24" y="147" width="170" height="31" rx="5" fill="#1884ff" />
+    <g font-size="13">
+      <text x="36" y="168" fill="white">01　综合门诊　　›</text>
+      <text x="36" y="204">02　急诊　　　　›</text>
+      <text x="36" y="240">03　医技　　　　›</text>
+      <text x="36" y="276">04　住院区　　　›</text>
+      <text x="36" y="312">05　儿童医院　　›</text>
+      <text x="36" y="348">06　停车楼　　　›</text>
+    </g>
+    <text x="28" y="405" font-size="16" font-weight="bold">▥ 分时到诊</text>
+    <text x="771" y="131" font-size="18" font-weight="bold">综合门诊</text>
+    <text x="771" y="173" font-size="12">候诊人数</text>
+    <text x="888" y="175" font-size="25" font-weight="bold">148</text>
+    <text x="771" y="219" font-size="12">等候中位数</text>
+    <text x="897" y="221" font-size="25" font-weight="bold">26</text>
+    <text x="771" y="264" font-size="12">开放服务点</text>
+    <text x="869" y="266" font-size="22" font-weight="bold">42/56</text>
+    <text x="771" y="306" font-size="13" font-weight="bold">资源分布示意</text>
+    <text x="771" y="333" font-size="12">● 开放 42 个　○ 14 个</text>
+    <rect x="768" y="346" width="164" height="22" rx="5" fill="#a9cce4" />
+    <rect x="768" y="346" width="123" height="22" rx="5" fill="#1684ff" />
+    <text x="815" y="362" font-size="12" fill="white">75%</text>
+    <text x="771" y="428" font-size="17" font-weight="bold">✚ 急诊</text>
+    <text x="772" y="466" font-size="22" font-weight="bold" fill="#ea7950">
+      24人
+    </text>
+    <text x="840" y="466" font-size="20">18/24</text>
+    <text x="903" y="466" font-size="20">6/8</text>
+    <text x="30" y="520" font-size="11">
+      时段回放　▶　　　　　08:00 开诊　　　　　　　　10:00
+      门诊集中　　　　　　　　15:00 午后回落　　　　　　　　18:00 晚间服务
+    </text>
+  </g>
+  <g stroke="#147af0" fill="none" stroke-width="2">
+    <path d="M30 472L82 453L138 441L189 418" />
+    <path d="M30 478L82 475L138 469L189 463" stroke="#e9a142" />
+  </g>
+  <g fill="#1684f0">
+    <circle cx="82" cy="453" r="3" />
+    <circle cx="138" cy="441" r="3" />
+  </g>
+  <g font-family="Microsoft YaHei,sans-serif" font-size="11" fill="white">
+    <rect x="435" y="371" width="95" height="23" rx="4" fill="#078fe4" />
+    <text x="444" y="387">01 综合门诊</text>
+    <rect x="566" y="137" width="79" height="23" rx="4" fill="#17496c" />
+    <text x="575" y="153">04 住院区</text>
+    <rect x="348" y="211" width="89" height="23" rx="4" fill="#17496c" />
+    <text x="356" y="227">05 儿童医院</text>
+    <rect x="524" y="237" width="65" height="23" rx="4" fill="#17496c" />
+    <text x="533" y="253">03 医技</text>
+    <rect x="674" y="304" width="65" height="23" rx="4" fill="#ee7558" />
+    <text x="682" y="320">02 急诊</text>
+  </g>
+  <g font-family="Microsoft YaHei,sans-serif" text-anchor="middle">
+    <rect
+      x="337"
+      y="449"
+      width="287"
+      height="37"
+      rx="19"
+      fill="url(#panel)"
+      stroke="white"
+    />
+    <rect x="342" y="453" width="51" height="29" rx="15" fill="#1684f0" />
+    <text x="367" y="473" font-size="11" fill="white">◉ 总览</text>
+    <text x="422" y="473" font-size="11" fill="#15539c">巡游</text>
+    <text x="477" y="473" font-size="11" fill="#15539c">楼层</text>
+    <text x="532" y="473" font-size="11" fill="#15539c">旋转</text>
+    <text x="590" y="473" font-size="11" fill="#15539c">☾ 夜间</text>
+  </g>
+</svg>

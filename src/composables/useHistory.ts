@@ -47,7 +47,7 @@ export function useHistory<T>(state: Ref<T>, options?: { limit?: number }) {
         pushPast(lastSnapshot)
         lastSnapshot = next
       },
-      { deep: true }
+      { deep: true, flush: 'sync' }
     )
   }
 
@@ -82,10 +82,22 @@ export function useHistory<T>(state: Ref<T>, options?: { limit?: number }) {
     lastSnapshot = snapshot()
   }
 
+  /** 接口刷新只更新显示数据，避免把轮询结果加入用户编辑历史。 */
+  function withoutRecording(action: () => void) {
+    const previous = muted
+    muted = true
+    try {
+      action()
+      lastSnapshot = snapshot()
+    } finally {
+      muted = previous
+    }
+  }
+
   const canUndo = computed(() => past.value.length > 0)
   const canRedo = computed(() => future.value.length > 0)
 
-  return { commit, track, undo, redo, reset, canUndo, canRedo }
+  return { commit, track, undo, redo, reset, withoutRecording, canUndo, canRedo }
 }
 
 /**

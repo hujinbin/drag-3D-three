@@ -1,11 +1,12 @@
 <template>
   <div class="min-h-screen">
-    <nav v-if="!isShareView" class="bg-gradient-to-r from-gray-900 to-blue-900 text-white p-4 shadow-lg sticky top-0 z-50">
-      <div class="container mx-auto flex justify-between items-center">
-        <router-link to="/" class="text-xl font-bold flex items-center">
-          <span class="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-purple-500 text-2xl font-extrabold">3D编辑器</span>
+    <nav v-if="!isWorkspace" class="bg-gradient-to-r from-gray-900 to-blue-900 text-white p-4 shadow-lg sticky top-0 z-50">
+      <div class="container mx-auto flex flex-col gap-3 sm:flex-row sm:justify-between items-center">
+        <router-link to="/" class="text-xl font-bold flex shrink-0 items-center gap-3 whitespace-nowrap" aria-label="拖屏工坊首页">
+          <img src="/brand/icon-192.png" alt="" width="36" height="36" class="rounded-lg" />
+          <span class="text-transparent bg-clip-text bg-gradient-to-r from-blue-300 to-cyan-300 text-2xl font-extrabold">拖屏工坊</span>
         </router-link>
-        <div class="flex space-x-6 items-center">
+        <div class="flex flex-wrap justify-center gap-1 sm:gap-6 items-center whitespace-nowrap">
           <router-link 
             to="/" 
             class="nav-link relative px-3 py-2 font-medium" 
@@ -64,7 +65,7 @@ onMounted(() => {
 
 const isAuthed = computed(() => auth.isAuthenticated)
 const nickname = computed(() => auth.user?.nickname || '未登录')
-const isShareView = computed(() => route.name === 'case-detail' && route.params.mode === 'view')
+const isWorkspace = computed(() => ['editor', '3d-screen', '2d-screen', 'case-detail', 'template-preview'].includes(String(route.name)))
 
 function onLogout() {
   auth.logout()

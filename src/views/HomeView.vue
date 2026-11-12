@@ -22,20 +22,12 @@
 
       <!-- Hero 区域 -->
       <div class="text-center mb-16 mt-6">
-        <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-blue-900/40 border border-blue-500/30 text-blue-300 text-sm mb-6">
-          <span class="relative flex h-2 w-2">
-            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
-            <span class="relative inline-flex rounded-full h-2 w-2 bg-green-400"></span>
-          </span>
-          拖屏工坊 — 让大屏可视化变得简单
-        </div>
-
         <h1 class="text-5xl md:text-7xl font-black mb-6 leading-tight">
-          <span class="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 via-cyan-300 to-purple-400">
-            一个通过拖拉拽，
-          </span><br>
-          <span class="text-transparent bg-clip-text bg-gradient-to-r from-purple-400 via-pink-400 to-orange-300">
-            自动生成 3D、二维的大屏页面的应用
+          <span class="block text-transparent bg-clip-text bg-gradient-to-r from-blue-400 via-cyan-300 to-blue-300">
+            拖屏工坊
+          </span>
+          <span class="block mt-4 text-3xl md:text-5xl leading-tight text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 to-blue-400">
+            拖拽搭建 3D 与 2D 数据大屏
           </span>
         </h1>
         <p class="text-xl md:text-2xl text-slate-300 max-w-3xl mx-auto leading-relaxed mt-6">
@@ -108,14 +100,30 @@
             </svg>
           </div>
           <h3 class="text-xl font-bold mb-3 text-white">模板系统</h3>
-          <p class="text-slate-400 leading-relaxed">提供 6 套精心设计的内置模板，覆盖建筑展示、数据中心、数据仪表板等典型场景。</p>
+          <p class="text-slate-400 leading-relaxed">提供 10 套内置模板，新增智慧医院 3D 场景，以及政务、医疗、物流三类 2D 行业大屏。</p>
           <ul class="mt-4 space-y-2 text-sm text-slate-500">
-            <li class="flex items-center gap-2"><span class="text-emerald-400">&#10003;</span> 3 个 3D 模板</li>
-            <li class="flex items-center gap-2"><span class="text-emerald-400">&#10003;</span> 3 个 2D 模板</li>
+            <li class="flex items-center gap-2"><span class="text-emerald-400">&#10003;</span> 4 个 3D 模板</li>
+            <li class="flex items-center gap-2"><span class="text-emerald-400">&#10003;</span> 6 个 2D 模板</li>
             <li class="flex items-center gap-2"><span class="text-emerald-400">&#10003;</span> 一键快速创建</li>
           </ul>
         </div>
       </div>
+
+      <section class="mb-16" aria-labelledby="public-templates-title">
+        <h2 id="public-templates-title" class="text-2xl font-bold text-white mb-6">大屏模板预览</h2>
+        <div class="grid md:grid-cols-2 gap-6">
+          <div v-for="group in templateGroups" :key="group.title" class="rounded-2xl border border-white/10 bg-white/5 p-6">
+            <h3 class="text-sm font-semibold text-cyan-300 mb-4">{{ group.title }}</h3>
+            <ul class="space-y-2">
+              <li v-for="template in group.templates" :key="template.id">
+                <router-link :to="`/template/${template.id}/view`" class="flex items-center justify-between gap-3 rounded-lg px-3 py-3 text-slate-200 hover:bg-blue-500/15 hover:text-white transition-colors">
+                  <span>{{ template.name }}</span><span aria-hidden="true" class="text-slate-500">↗</span>
+                </router-link>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
 
       <!-- 技术栈展示 -->
       <div class="text-center pb-8">
@@ -134,7 +142,13 @@
 </template>
 
 <script lang="ts" setup>
-// 首页 - 产品展示入口
+import { useTemplatesStore } from '../stores/templates'
+
+const templates = useTemplatesStore()
+const templateGroups = [
+  { title: 'Three.js 3D 场景', templates: templates.threeDTemplates },
+  { title: 'ECharts 2D 数据大屏', templates: templates.echartsTemplates }
+]
 </script>
 
 <style scoped>

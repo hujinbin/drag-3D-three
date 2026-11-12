@@ -7,7 +7,7 @@
       <!-- 创建新模型按钮 -->
       <div class="mb-6 flex items-center gap-4">
         <router-link 
-          to="/editor" 
+          to="/select-screen?type=3d"
           class="inline-flex items-center px-6 py-3 bg-gradient-to-r from-indigo-500 to-purple-600 rounded-lg shadow-lg hover:from-indigo-600 hover:to-purple-700 transition-all duration-300 transform hover:scale-105"
         >
           <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" viewBox="0 0 20 20" fill="currentColor">
@@ -16,7 +16,7 @@
           新建 3D 大屏
         </router-link>
         <router-link 
-          to="/select-screen" 
+          to="/select-screen?type=2d"
           class="inline-flex items-center px-6 py-3 bg-gradient-to-r from-emerald-500 to-teal-600 rounded-lg shadow-lg hover:from-emerald-600 hover:to-teal-700 transition-all duration-300 transform hover:scale-105"
         >
           <svg xmlns="http://www.w3.org/2003/svg" class="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -26,6 +26,15 @@
         </router-link>
       </div>
 
+      <section class="mb-10">
+        <h2 class="text-xl font-semibold mb-2">精选案例与模板</h2>
+        <p class="text-sm text-slate-400 mb-5">先预览完整案例，再使用模板创建自己的大屏。</p>
+        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
+          <TemplateCard v-for="template in featuredTemplates" :key="template.id" :template="template" :type="template.type || '2d'" />
+        </div>
+      </section>
+
+      <h2 class="text-xl font-semibold mb-5">我的大屏作品</h2>
       <!-- 过滤切换 -->
       <div class="mb-6 flex items-center justify-between">
         <div class="space-x-2">
@@ -127,9 +136,13 @@
 import { ref, computed, onMounted } from 'vue'
 import { useCasesStore } from '../stores/cases'
 import { useAuthStore } from '../stores/auth'
+import { useTemplatesStore } from '../stores/templates'
+import TemplateCard from '../components/TemplateCard.vue'
 
 const casesStore = useCasesStore()
 const auth = useAuthStore()
+const templatesStore = useTemplatesStore()
+const featuredTemplates = computed(() => [templatesStore.threeDTemplates[0], ...templatesStore.echartsTemplates.filter(template => template.source)].filter(template => !!template))
 
 const loading = computed(() => casesStore.loading)
 const displayCases = computed(() => casesStore.cases)
