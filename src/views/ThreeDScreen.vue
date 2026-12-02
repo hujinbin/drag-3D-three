@@ -23,6 +23,9 @@
         </button>
         <button @click="resetCamera">重置视角</button>
         <button @click="toggleFullscreen">全屏</button>
+        <button v-if="isEditMode" @click="showImageTo3d = true">
+          图片转3D
+        </button>
         <button class="primary" :disabled="saving || loading" @click="saveCase">
           {{ saving ? '保存中…' : '保存案例' }}
         </button>
@@ -398,6 +401,7 @@
       @close="showCanvasSettings = false"
       @save="onCanvasSaved"
     />
+    <ImageTo3dDialog v-model="showImageTo3d" @import="importImageTo3dModel" />
   </div>
 </template>
 
@@ -418,6 +422,7 @@ import ScreenComponentOverlay from '../components/ScreenComponentOverlay.vue'
 import DataSourceEditor from '../components/DataSourceEditor.vue'
 import CanvasSettings from '../components/CanvasSettings.vue'
 import HistoryControls from '../components/HistoryControls.vue'
+import ImageTo3dDialog from '../components/ImageTo3dDialog.vue'
 import { useHistory, useHistoryShortcuts } from '../composables/useHistory'
 import { useScreenDataSources } from '../composables/useScreenDataSources'
 import { createHospitalComponents } from '../data/hospitalComponents'
@@ -468,6 +473,7 @@ const saving = ref(false)
 const saveMessage = ref('')
 const saveFailed = ref(false)
 const showCanvasSettings = ref(false)
+const showImageTo3d = ref(false)
 const selectedId = ref<string | null>(null)
 const activeElementId = ref<string>()
 const selectedKind = ref<'element' | 'component'>('element')
@@ -662,6 +668,25 @@ function addComponent() {
   )
   project.value.components.push(component)
   selectComponent(component.id)
+}
+// 图片转 3D 生成的 GLB 以自定义模型元素导入当前场景。
+function importImageTo3dModel(payload: { name: string; url: string }) {
+  if (!payload?.url) return
+  const element = normalizeScreenElement({
+    id: `element-${crypto.randomUUID()}`,
+    type: 'custom',
+    name: payload.name || '图片转3D模型',
+    position: { x: 0, y: 0, z: 0 },
+    size: { width: 8, height: 10, depth: 8, radius: 4 },
+    color: '#73b9df',
+    number: '',
+    modelUrl: payload.url,
+    data: {}
+  })
+  project.value.elements.push(element)
+  selectElement(element.id)
+  saveFailed.value = false
+  saveMessage.value = '已导入 3D 模型，保存案例后生效'
 }
 function onElementCreated(element: ScreenElement) {
   project.value.elements.push(normalizeScreenElement(element))
